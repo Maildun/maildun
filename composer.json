@@ -25,7 +25,7 @@
         "aws/aws-php-sns-message-validator": "^1.10",
         "aws/aws-sdk-php": "^3.393",
         "dicebear/core": "^10.6",
-        "dicebear/styles": "^10.5",
+        "dicebear/styles": "^11.0",
         "inertiajs/inertia-laravel": "^3.0",
         "laravel/ai": "^1.0",
         "laravel/chisel": "^0.1.0",
