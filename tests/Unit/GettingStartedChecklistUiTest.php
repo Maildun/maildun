@@ -51,8 +51,9 @@ test('the getting started step preview shares the create workspace dot matrix ba
 
     expect($background)->toBeString()
         ->toContain("from '@/components/dot-matrix'")
-        ->toContain('linear-gradient(145deg, #060d1b 5%, #08235d 40%, #367ed4 72%, #d4e8fc)')
-        ->toContain('linear-gradient(to bottom, #060d1bf2 0%, #06296945 40%, transparent 65%, var(--background) 100%)');
+        ->toContain('linear-gradient(135deg, #ffd8b0, #f7905e 55%, #e2534e)')
+        ->toContain('grainy absolute inset-0 mix-blend-overlay')
+        ->not->toContain('#367ed4');
 });
 
 test('each getting started step uses a distinct dot matrix animation', function () {

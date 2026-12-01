@@ -357,7 +357,7 @@ export default function TeamTheme({
                             className="flex flex-col gap-6"
                         >
                             <div className="flex flex-col gap-1 px-6">
-                                <h3 className="font-heading text-base leading-snug font-medium">
+                                <h3 className="font-heading text-base leading-snug font-semibold">
                                     Join {team.name}
                                 </h3>
                                 <p className="text-sm text-muted-foreground">

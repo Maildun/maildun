@@ -8,7 +8,7 @@ paths:
 ## Active sidebar rows are a soft grey fill plus a pill on the sidebar's right border
 Supersedes the raised-white-chip rule. No white fill, no hairline edge, no drop shadow — `--sidebar-active-shadow` is gone.
 
-Ladder in light mode: rest panel ~0.9925 -> hover `--sidebar-accent` 0.97 -> active `--sidebar-active` 0.945. Dark keeps 0.269 -> 0.32.
+Ladder in light mode (warm brand neutrals): rest panel ~#f6f4f3 -> hover `--sidebar-accent` #efebe8 -> active `--sidebar-active` #e8e3df. Dark is #232126 -> #2c2a2f.
 
 The indicator is modelled on the campaign report tabs, rotated onto the sidebar's own `border-r`:
 - Active is ONE shared pill (`SidebarActiveIndicator` inside `SidebarContent`) that translates vertically between rows, so navigation slides instead of jumping. It lives in the scroll container (`SidebarContent` is now `relative`) and is measured in content coordinates (`activeRect.top - contentRect.top + content.scrollTop`), so it stays glued while scrolling — same scroll-aware rule as the sliding TabsList. `persistedSidebarIndicator` at module scope keeps it from re-fading on an Inertia layout remount.

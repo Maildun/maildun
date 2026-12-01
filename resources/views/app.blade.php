@@ -4,8 +4,8 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="application-name" content="{{ config('app.name', 'Maildun') }}">
-        <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-        <meta name="theme-color" content="#171717" media="(prefers-color-scheme: dark)">
+        <meta name="theme-color" content="#faf9f8" media="(prefers-color-scheme: light)">
+        <meta name="theme-color" content="#131215" media="(prefers-color-scheme: dark)">
 
         {{-- Inline script to detect system dark mode preference and apply it immediately --}}
         <script>
@@ -25,11 +25,11 @@
         {{-- Inline style to set the HTML background color based on our theme in app.css --}}
         <style>
             html {
-                background-color: oklch(1 0 0);
+                background-color: #faf9f8;
             }
 
             html.dark {
-                background-color: #171717;
+                background-color: #131215;
             }
         </style>
 

@@ -26,7 +26,7 @@ export default function AuthSimpleLayout({
                             className={cn(
                                 'flex items-center gap-2 self-start font-medium',
                                 isLogin &&
-                                    'rounded-sm text-foreground transition-colors duration-200 hover:text-[#2c8df2] focus-visible:text-[#2c8df2] focus-visible:ring-2 focus-visible:ring-[#2c8df2]/50 focus-visible:outline-none motion-reduce:transition-none',
+                                    'rounded-sm text-foreground transition-colors duration-200 hover:text-foreground/70 focus-visible:text-foreground/70 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none motion-reduce:transition-none',
                             )}
                         >
                             <AppLogoIcon className="size-7" />
@@ -45,7 +45,7 @@ export default function AuthSimpleLayout({
                                 }}
                             >
                                 <div className="space-y-2 text-left">
-                                    <h1 className="font-heading text-lg font-medium">
+                                    <h1 className="font-heading text-lg font-semibold">
                                         {title}
                                     </h1>
                                     <p className="text-sm text-muted-foreground">

@@ -6,8 +6,8 @@
 
 @import '@maildun/email-builder/core.css';
 
-@import '@fontsource-variable/familjen-grotesk';
-@import '@fontsource-variable/inter';
+@import '@fontsource-variable/inter/opsz.css';
+@import '@fontsource-variable/inter/opsz-italic.css';
 
 @source '../views';
 @source '../../node_modules/@maildun/email-builder/dist';
@@ -24,6 +24,11 @@
     --radius-lg: var(--radius);
     --radius-md: calc(var(--radius) - 2px);
     --radius-sm: calc(var(--radius) - 4px);
+
+    /* Brand: no drop shadows on resting surfaces. Inputs, cards and buttons
+       sit flat on the paper; only floating layers (menus, dialogs) keep one. */
+    --shadow-2xs: 0 0 #0000;
+    --shadow-xs: 0 0 #0000;
 
     /* Sweeping highlight across text while the design assistant works. */
     --animate-shimmer: shimmer 1.6s ease-in-out infinite;
@@ -216,89 +221,90 @@
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(63.284% 0.19832 253.521);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.985 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
+    /* Maildun brand: off-white paper, ink type, warm neutrals. */
+    --background: #faf9f8;
+    --foreground: #0a0a0c;
+    --card: #ffffff;
+    --card-foreground: #0a0a0c;
+    --popover: #ffffff;
+    --popover-foreground: #0a0a0c;
+    --primary: #0a0a0c;
+    --primary-foreground: #ffffff;
+    --secondary: #f2efed;
+    --secondary-foreground: #0a0a0c;
+    --muted: #f2efed;
+    --muted-foreground: #706c76;
+    --accent: #f2efed;
+    --accent-foreground: #0a0a0c;
     --destructive: oklch(0.577 0.245 27.325);
     --destructive-foreground: oklch(0.577 0.245 27.325);
-    --success: oklch(0.6 0.15 145);
-    --info: oklch(0.6 0.19 235);
-    --warning: oklch(0.75 0.16 70);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-active: oklch(0.945 0 0);
-    --sidebar-active-foreground: oklch(0.145 0 0);
-    --sidebar-indicator: oklch(0.145 0 0);
-    --sidebar-indicator-hover: oklch(0.87 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --success: #1f9c84;
+    --info: #226cd2;
+    --warning: #f0a43c;
+    --border: #e6e1de;
+    --input: #e6e1de;
+    --ring: #a29ea6;
+    --chart-1: #d9d6d3;
+    --chart-2: #a29ea6;
+    --chart-3: #706c76;
+    --chart-4: #4a464c;
+    --chart-5: #26262a;
+    --radius: 0.75rem;
+    --sidebar: #f6f4f2;
+    --sidebar-foreground: #0a0a0c;
+    --sidebar-primary: #0a0a0c;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #efebe8;
+    --sidebar-accent-foreground: #0a0a0c;
+    --sidebar-active: #e8e3df;
+    --sidebar-active-foreground: #0a0a0c;
+    --sidebar-indicator: #0a0a0c;
+    --sidebar-indicator-hover: #cfc9c5;
+    --sidebar-border: #e6e1de;
+    --sidebar-ring: #a29ea6;
     --grain-opacity: 0.18;
 }
 
 .dark {
-    --background: #171717;
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
+    --background: #131215;
+    --foreground: #f4f2f0;
+    --card: #1c1b1f;
+    --card-foreground: #f4f2f0;
+    --popover: #1c1b1f;
+    --popover-foreground: #f4f2f0;
+    --primary: #f4f2f0;
+    --primary-foreground: #131215;
+    --secondary: #29272c;
+    --secondary-foreground: #f4f2f0;
+    --muted: #232126;
+    --muted-foreground: #a29ea6;
+    --accent: #29272c;
+    --accent-foreground: #f4f2f0;
     --destructive: oklch(0.704 0.191 22.216);
     --destructive-foreground: oklch(0.637 0.237 25.331);
-    --success: oklch(0.72 0.17 145);
-    --info: oklch(0.72 0.17 235);
-    --warning: oklch(0.8 0.15 70);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-active: oklch(0.32 0 0);
-    --sidebar-active-foreground: oklch(1 0 0);
-    --sidebar-indicator: oklch(1 0 0);
-    --sidebar-indicator-hover: oklch(1 0 0 / 0.3);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --success: #5fd0a4;
+    --info: #62b2f5;
+    --warning: #f8d24a;
+    --border: #2c2a2f;
+    --input: #38353b;
+    --ring: #706c76;
+    --chart-1: #d9d6d3;
+    --chart-2: #a29ea6;
+    --chart-3: #706c76;
+    --chart-4: #4a464c;
+    --chart-5: #38353b;
+    --sidebar: #1a191c;
+    --sidebar-foreground: #f4f2f0;
+    --sidebar-primary: #f4f2f0;
+    --sidebar-primary-foreground: #131215;
+    --sidebar-accent: #232126;
+    --sidebar-accent-foreground: #f4f2f0;
+    --sidebar-active: #2c2a2f;
+    --sidebar-active-foreground: #ffffff;
+    --sidebar-indicator: #f4f2f0;
+    --sidebar-indicator-hover: #4a464c;
+    --sidebar-border: #2c2a2f;
+    --sidebar-ring: #706c76;
     --grain-opacity: 0.28;
 }
 
@@ -309,6 +315,8 @@
 
     body {
         @apply bg-background text-foreground;
+        /* Inter's single-storey a, as in the brand type. */
+        font-feature-settings: 'cv11';
     }
     button:not(:disabled),
     [role='button']:not(:disabled) {
@@ -323,24 +331,38 @@
    floating surface (e.g. the bulk selection bar) reads dark on light pages and
    light on dark pages, and the buttons inside it follow automatically. */
 @utility inverted-surface {
-    --background: oklch(0.205 0 0);
-    --foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
+    --background: #0a0a0c;
+    --foreground: #f4f2f0;
+    --primary: #f4f2f0;
+    --primary-foreground: #0a0a0c;
+    --muted: #26262a;
+    --muted-foreground: #a29ea6;
     --border: oklch(1 0 0 / 12%);
     --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
+    --ring: #706c76;
     --destructive: oklch(0.704 0.191 22.216);
 
     &:is(.dark *) {
-        --background: oklch(1 0 0);
-        --foreground: oklch(0.145 0 0);
-        --muted: oklch(0.97 0 0);
-        --muted-foreground: oklch(0.556 0 0);
-        --border: oklch(0.922 0 0);
-        --input: oklch(0.922 0 0);
-        --ring: oklch(0.708 0 0);
+        --background: #faf9f8;
+        --foreground: #0a0a0c;
+        --primary: #0a0a0c;
+        --primary-foreground: #ffffff;
+        --muted: #f2efed;
+        --muted-foreground: #706c76;
+        --border: #e6e1de;
+        --input: #e6e1de;
+        --ring: #a29ea6;
         --destructive: oklch(0.577 0.245 27.325);
+    }
+}
+
+/* Headings use Inter's Display cut: optical size pinned to 32 whatever the
+   rendered size, with tight tracking. Weight and size stay on the element's
+   own utilities, which outrank this layer. */
+@layer components {
+    .font-heading {
+        font-variation-settings: 'opsz' 32;
+        letter-spacing: -0.015em;
     }
 }
 
@@ -365,7 +387,7 @@
 }
 
 @theme inline {
-    --font-heading: 'Familjen Grotesk Variable', sans-serif;
+    --font-heading: 'Inter Variable', sans-serif;
     --font-sans: 'Inter Variable', sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);

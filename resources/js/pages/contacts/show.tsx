@@ -308,7 +308,7 @@ export default function ContactShow({
                 </div>
 
                 <section className="flex flex-col gap-3">
-                    <h2 className="font-heading text-base font-medium">
+                    <h2 className="font-heading text-base font-semibold">
                         Activity
                     </h2>
                     <Card className="gap-3">
@@ -395,7 +395,7 @@ export default function ContactShow({
                 </section>
 
                 <section className="flex flex-col gap-3">
-                    <h2 className="font-heading text-base font-medium">
+                    <h2 className="font-heading text-base font-semibold">
                         Details
                     </h2>
                     <Card className="gap-3">
@@ -547,7 +547,7 @@ export default function ContactShow({
                 <section id="audiences" className="flex flex-col gap-3">
                     <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                         <div>
-                            <h2 className="font-heading text-base font-medium">
+                            <h2 className="font-heading text-base font-semibold">
                                 Audiences
                             </h2>
                             <p className="text-sm text-muted-foreground">
@@ -726,7 +726,7 @@ export default function ContactShow({
                 </section>
 
                 <section id="received-emails" className="flex flex-col gap-3">
-                    <h2 className="font-heading text-base font-medium">
+                    <h2 className="font-heading text-base font-semibold">
                         Received emails
                     </h2>
                     <Card className="gap-3">
@@ -810,7 +810,7 @@ export default function ContactShow({
                 </section>
 
                 <section className="flex flex-col gap-3">
-                    <h2 className="font-heading text-base font-medium">
+                    <h2 className="font-heading text-base font-semibold">
                         Automations
                     </h2>
                     <Card className="gap-3">
