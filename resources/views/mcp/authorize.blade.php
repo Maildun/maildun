@@ -21,11 +21,11 @@
 
     <style>
         html {
-            background-color: oklch(1 0 0);
+            background-color: #faf9f8;
         }
 
         html.dark {
-            background-color: oklch(0.145 0 0);
+            background-color: #131215;
         }
     </style>
 

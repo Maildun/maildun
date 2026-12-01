@@ -4,8 +4,8 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="application-name" content="{{ config('app.name', 'Maildun') }}">
-        <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-        <meta name="theme-color" content="#171717" media="(prefers-color-scheme: dark)">
+        <meta name="theme-color" content="#faf9f8" media="(prefers-color-scheme: light)">
+        <meta name="theme-color" content="#131215" media="(prefers-color-scheme: dark)">
 
         <title>@yield('title', 'Error') · {{ config('app.name', 'Maildun') }}</title>
 
@@ -16,10 +16,10 @@
         <style>
             :root {
                 color-scheme: light;
-                --error-background: #ffffff;
-                --error-foreground: #171717;
-                --error-muted: #737373;
-                --error-primary: #171717;
+                --error-background: #faf9f8;
+                --error-foreground: #0a0a0c;
+                --error-muted: #706c76;
+                --error-primary: #0a0a0c;
                 --error-primary-foreground: #ffffff;
                 --error-focus: #2563eb;
                 --grain-opacity: 0.18;
@@ -28,11 +28,11 @@
             @media (prefers-color-scheme: dark) {
                 :root {
                     color-scheme: dark;
-                    --error-background: #171717;
-                    --error-foreground: #fafafa;
-                    --error-muted: #a3a3a3;
-                    --error-primary: #fafafa;
-                    --error-primary-foreground: #171717;
+                    --error-background: #131215;
+                    --error-foreground: #f4f2f0;
+                    --error-muted: #a29ea6;
+                    --error-primary: #f4f2f0;
+                    --error-primary-foreground: #131215;
                     --error-focus: #93c5fd;
                     --grain-opacity: 0.28;
                 }
@@ -102,7 +102,7 @@
             .error-action {
                 align-items: center;
                 background: var(--error-primary);
-                border-radius: 0.625rem;
+                border-radius: 999px;
                 color: var(--error-primary-foreground);
                 display: inline-flex;
                 font-size: 0.9375rem;
@@ -110,7 +110,7 @@
                 gap: 0.5rem;
                 justify-content: center;
                 margin-top: 2rem;
-                padding: 0.75rem 1rem;
+                padding: 0.75rem 1.25rem;
                 text-decoration: none;
             }
 

@@ -12,19 +12,19 @@ test('the theme defines a soft grey active fill and right-edge indicator tokens'
     preg_match('/:root\s*\{([^}]+)\}/', $css, $root);
     preg_match('/\.dark\s*\{([^}]+)\}/', $css, $dark);
 
-    // Light: a soft grey fill a full step below the hover accent (0.97), so the
+    // Light: a soft warm fill a full step below the hover accent (#efebe8), so the
     // ladder reads without a white chip, a hairline edge, or a drop shadow.
     expect($root[1] ?? '')
-        ->toContain('--sidebar-active: oklch(0.945 0 0)')
-        ->toContain('--sidebar-active-foreground: oklch(0.145 0 0)')
-        ->toContain('--sidebar-indicator: oklch(0.145 0 0)')
-        ->toContain('--sidebar-indicator-hover: oklch(0.87 0 0)');
+        ->toContain('--sidebar-active: #e8e3df')
+        ->toContain('--sidebar-active-foreground: #0a0a0c')
+        ->toContain('--sidebar-indicator: #0a0a0c')
+        ->toContain('--sidebar-indicator-hover: #cfc9c5');
 
     expect($dark[1] ?? '')
-        ->toContain('--sidebar-active: oklch(0.32 0 0)')
-        ->toContain('--sidebar-active-foreground: oklch(1 0 0)')
-        ->toContain('--sidebar-indicator: oklch(1 0 0)')
-        ->toContain('--sidebar-indicator-hover: oklch(1 0 0 / 0.3)');
+        ->toContain('--sidebar-active: #2c2a2f')
+        ->toContain('--sidebar-active-foreground: #ffffff')
+        ->toContain('--sidebar-indicator: #f4f2f0')
+        ->toContain('--sidebar-indicator-hover: #4a464c');
 
     // The raised-chip ring is gone in both modes.
     expect($css)->not->toContain('--sidebar-active-shadow');

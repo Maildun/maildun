@@ -1265,7 +1265,7 @@ export default function PreviewAndSend({
                         data-test="campaign-preview-links"
                     >
                         <div className="flex flex-col gap-1.5 border-b px-4 py-3">
-                            <p className="font-heading font-medium">Links</p>
+                            <p className="font-heading font-semibold">Links</p>
                             <p className="text-sm text-muted-foreground">
                                 Click a button or link in the preview, or open
                                 it from this list. Unsubscribe and

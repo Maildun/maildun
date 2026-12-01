@@ -9,12 +9,15 @@ const MAX_PIXEL_RATIO = 2;
 export type DotMatrixAnimation =
     'orbit' | 'sweep' | 'ripple' | 'wave' | 'drift' | 'pulse';
 
-/** Dot colors from the darkest to the brightest part of the field. */
+/**
+ * Dot colors from the darkest to the brightest part of the field: the brand's
+ * peach grain stops, ending on a near-white highlight.
+ */
 const PALETTE: ReadonlyArray<readonly [number, number, number]> = [
-    [7, 20, 47],
-    [21, 80, 177],
-    [131, 186, 255],
-    [241, 247, 255],
+    [226, 83, 78],
+    [247, 144, 94],
+    [255, 216, 176],
+    [255, 247, 238],
 ];
 
 function paletteColor(value: number): string {

@@ -327,7 +327,7 @@ export default function TeamMembers({
                 {invitations.total > 0 ? (
                     <section className="flex flex-col gap-4">
                         <header className="flex flex-col gap-1.5 px-1">
-                            <h2 className="font-heading text-base font-medium">
+                            <h2 className="font-heading text-base font-semibold">
                                 Pending invitations
                             </h2>
                             <p className="text-sm text-muted-foreground">

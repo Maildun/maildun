@@ -157,7 +157,7 @@ export function GettingStartedChecklist() {
                         total={onboarding.total}
                     />
                     <div className="min-w-0 flex-1">
-                        <p className="font-heading text-sm leading-snug font-medium">
+                        <p className="font-heading text-sm leading-snug font-semibold">
                             Getting started
                         </p>
                         <p className="text-xs text-muted-foreground">
@@ -251,7 +251,7 @@ function ChecklistStep({
                         />
                     </div>
                     <div className="flex flex-col gap-1 p-2">
-                        <p className="font-heading text-sm font-medium">
+                        <p className="font-heading text-sm font-semibold">
                             {copy.title}
                         </p>
                         <p className="text-xs text-muted-foreground">
