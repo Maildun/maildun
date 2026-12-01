@@ -24,7 +24,7 @@
         "abduns/laravel-db-backup": "^1.0",
         "aws/aws-php-sns-message-validator": "^1.10",
         "aws/aws-sdk-php": "^3.393",
-        "dicebear/core": "^10.6",
+        "dicebear/core": "^11.0",
         "dicebear/styles": "^10.5",
         "inertiajs/inertia-laravel": "^3.0",
         "laravel/ai": "^1.0",
