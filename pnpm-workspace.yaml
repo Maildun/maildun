@@ -14,21 +14,25 @@ publicHoistPattern:
 # Each floor below raises a transitive package to a patched release; drop an
 # entry once the lockfile no longer resolves anything older.
 # - dompurify: @maildun/email-builder locked 3.4.16, affected by
-#   GHSA-cg2g-xh64-v4q7 and GHSA-mrv2-3pqr-j5jr.
-# - minimatch: eslint 10, @eslint/config-array, typescript-eslint and
-#   eslint-plugin-import-x all ask for ^10, and every 10.x release is affected
-#   by GHSA-g3hv-75wg-m249 (fixed only in 11.0.1). Nothing they use was removed
-#   in 11 except makeRe() in import-x's no-internal-modules rule, which the
-#   patch under patchedDependencies replaces. Drop the floor and the patch once
-#   those packages ask for minimatch 11 themselves.
+#   GHSA-cg2g-xh64-v4q7 and GHSA-mrv2-3pqr-j5jr; 3.4.17 is still affected by
+#   GHSA-hrxw-jjj6-2g2j and GHSA-qm7q-q8h9-jg8q (fixed in 3.5.0).
+# - minimatch: eslint 10, @eslint/config-array and typescript-eslint ask for
+#   ^10 and eslint-plugin-import-x for ^9.0.3 || ^10.1.2, and the lock resolves
+#   10.x for all of them without this floor. Every 10.x release is affected
+#   by GHSA-g3hv-75wg-m249 (fixed only in 11.0.1). 11.0.7 and earlier are also
+#   affected by GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4 and
+#   GHSA-hqmv-qgp3-jx75 (fixed in 11.0.8). Nothing they use was removed in 11
+#   except makeRe() in import-x's no-internal-modules rule, which the patch
+#   under patchedDependencies replaces. Drop the floor and the patch once those
+#   packages ask for minimatch 11.0.8 or later themselves.
 # - shell-quote: concurrently 10 pins exactly 1.9.0, affected by
 #   GHSA-pqg4-j6r4-53mv, so only an override can lift it.
 # - source-map-js: postcss (through vite) and @tailwindcss/node locked 1.2.1,
 #   affected by GHSA-68fv-2mgg-jv7q.
 # - zod: @maildun/email-builder locked 4.6.5, affected by GHSA-mrhx-c7xc-m3w5.
 overrides:
-  dompurify@<3.4.17: ^3.4.17
-  minimatch@>=10.0.0 <11.0.1: ^11.0.3
+  dompurify@<3.5.0: ^3.5.0
+  minimatch@>=10.0.0 <11.0.8: ^11.0.8
   shell-quote@>=1.8.4 <1.11.0: ^1.11.0
   source-map-js@>=1.0.0 <1.2.2: ^1.2.2
   zod@>=4.0.0 <4.6.6: ^4.6.7
