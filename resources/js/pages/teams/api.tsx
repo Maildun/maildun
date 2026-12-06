@@ -92,7 +92,7 @@ function CodeSnippet({ code }: { code: string }) {
                 type="button"
                 variant="outline"
                 size="sm"
-                className="absolute top-2 right-2"
+                className="absolute top-2 right-2 bg-background hover:bg-muted dark:bg-background dark:hover:bg-muted"
                 onClick={copy}
             >
                 <HugeiconsIcon icon={Copy01Icon} data-icon="inline-start" />
