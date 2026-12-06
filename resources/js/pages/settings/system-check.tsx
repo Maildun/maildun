@@ -153,7 +153,7 @@ export default function SystemCheck({ checks, appUpdate }: Props) {
                                 href={appUpdate.notes_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="w-fit text-sm font-medium text-primary underline-offset-4 hover:underline"
+                                className="w-fit text-sm font-medium text-foreground underline decoration-neutral-300 underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current! dark:decoration-neutral-500"
                             >
                                 View release notes
                             </a>

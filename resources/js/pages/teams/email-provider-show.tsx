@@ -13,6 +13,7 @@ import {
     TeamEmailProviderFields,
 } from '@/components/team-email-provider-fields';
 import type { EmailProviderIntegration } from '@/components/team-email-provider-fields';
+import TextLink from '@/components/text-link';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -320,12 +321,9 @@ export default function TeamEmailProviderShowPage({
                             <dd className="flex flex-wrap items-center gap-3 text-sm font-medium">
                                 {integration?.verified_sender_count ?? 0}
                                 {integration?.delivery_is_verified ? (
-                                    <Link
-                                        href={editSenders(team.slug)}
-                                        className="text-primary hover:underline"
-                                    >
+                                    <TextLink href={editSenders(team.slug)}>
                                         Manage senders
-                                    </Link>
+                                    </TextLink>
                                 ) : null}
                             </dd>
                         </div>
