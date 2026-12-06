@@ -8,7 +8,7 @@ paths:
 # General
 
 ## shadcn style is base-vega
-The project uses shadcn preset bIkfFpI: style vega, Base UI (`base-vega`), hugeicons, Inter, default radius, subtle menu, neutral theme. Do not switch back to nova or radix. Custom tokens in resources/css/app.css (--success, --info, --warning) and Laravel @source paths must be kept when CSS is regenerated.
+The project uses shadcn preset bIkfFpI: style vega, Base UI (`base-vega`), hugeicons, Inter, subtle menu. Do not switch back to nova or radix. The preset's default radius and neutral theme were replaced by the Maildun brand tokens (`--radius: 0.75rem` and the palette in css.md); restore those, the custom tokens in resources/css/app.css (--success, --info, --warning) and the Laravel @source paths when CSS is regenerated.
 
 ## Hugeicons style selection stays build-time
 Keep the public default on free-stroke-rounded. Vite aliases the free core package to an allowlisted Pro package only when HUGEICONS_ICON_STYLE selects it; do not add @hugeicons-pro packages or registry credentials to the public manifest, lockfile, or project .npmrc. Licensed deployments install their chosen Pro package privately and rebuild.

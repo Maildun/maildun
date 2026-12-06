@@ -31,9 +31,8 @@ The image also contains PHP (PHP License 3.01), FrankenPHP and Caddy (MIT and Ap
 | --- | --- | --- | --- |
 | Inter | Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) | `@fontsource-variable/inter`, imported by `resources/css/app.css` | SIL Open Font License 1.1 |
 | Instrument Sans | Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans) | Fetched at build time from Bunny Fonts by the Laravel Vite plugin (`vite.config.ts`) | SIL Open Font License 1.1 |
-| Familjen Grotesk | Copyright 2021 The Familjen Grotesk Project Authors (https://github.com/Familjen-Sthlm/Familjen-Grotesk) | `@fontsource-variable/familjen-grotesk`, imported by `resources/css/app.css` (headings) | SIL Open Font License 1.1 |
 
-Inter, Familjen Grotesk, and the application's copy of Instrument Sans are written into `public/build` and served from this application, so they are redistributed with any deployment. The MCP authorization page (`resources/views/mcp/authorize.blade.php`) is the exception: it loads Instrument Sans from Bunny Fonts directly. The full license text is under [License texts](#sil-open-font-license-11).
+Inter and the application's copy of Instrument Sans are written into `public/build` and served from this application, so they are redistributed with any deployment. The MCP authorization page (`resources/views/mcp/authorize.blade.php`) is the exception: it loads Instrument Sans from Bunny Fonts directly. The full license text is under [License texts](#sil-open-font-license-11).
 
 ## Icons
 
@@ -170,7 +169,7 @@ SOFTWARE.
 
 ### SIL Open Font License 1.1
 
-Applies to Inter, Instrument Sans, and Familjen Grotesk, under the copyright notices listed in [Fonts](#fonts).
+Applies to Inter and Instrument Sans, under the copyright notices listed in [Fonts](#fonts).
 
 ```text
 -----------------------------------------------------------
