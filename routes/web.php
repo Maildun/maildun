@@ -221,6 +221,8 @@ Route::prefix('{current_team}')
                 ->name('list_hygiene.inactive.destroy');
             Route::delete('list-hygiene/undeliverable', [ListHygieneController::class, 'destroyUndeliverable'])
                 ->name('list_hygiene.undeliverable.destroy');
+            Route::post('list-hygiene/undeliverable/unsuppress', [ListHygieneController::class, 'unsuppress'])
+                ->name('list_hygiene.undeliverable.unsuppress');
 
             Route::get('audiences/{audience}/exports/{format}', [ContactExportController::class, 'audience'])
                 ->whereIn('format', ['csv', 'xls'])

@@ -88,6 +88,32 @@ class ListHygieneController extends Controller
         return back();
     }
 
+    public function unsuppress(
+        Team $currentTeam,
+        BulkListHygieneRequest $request,
+        ManageAudienceHygiene $hygiene,
+    ): RedirectResponse {
+        ['lifted' => $lifted, 'kept' => $kept] = $hygiene->liftTeamSuppressions(
+            $currentTeam,
+            $request->subscriberUuids(),
+        );
+
+        $message = $lifted > 0
+            ? __('Removed the suppression from :count address(es).', ['count' => $lifted])
+            : __('No suppression was removed.');
+
+        if ($kept > 0) {
+            $message .= ' '.__(':count address(es) stay suppressed after a permanent bounce or spam complaint.', ['count' => $kept]);
+        }
+
+        Inertia::flash('toast', [
+            'type' => $lifted > 0 ? 'success' : 'warning',
+            'message' => $message,
+        ]);
+
+        return back();
+    }
+
     /** @return array{kind: string, audience: string, search: string} */
     private function filters(Request $request, Team $team): array
     {
