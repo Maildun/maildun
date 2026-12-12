@@ -839,7 +839,7 @@ export default function AutomationEdit({
                                         <Button
                                             key={step.type}
                                             variant="outline"
-                                            className="h-auto w-full cursor-grab justify-start gap-3 px-3 py-3 whitespace-normal active:cursor-grabbing"
+                                            className="h-auto w-full cursor-grab justify-start gap-3 rounded-xl px-3 py-3 whitespace-normal active:cursor-grabbing"
                                             disabled={readOnly}
                                             draggable={!readOnly}
                                             onDragStart={(event) => {
@@ -889,7 +889,7 @@ export default function AutomationEdit({
                                                     ? 'secondary'
                                                     : 'ghost'
                                             }
-                                            className="h-auto w-full justify-start gap-3 px-3 py-3 whitespace-normal"
+                                            className="h-auto w-full justify-start gap-3 rounded-xl px-3 py-3 whitespace-normal"
                                             aria-pressed={
                                                 selected?.id === node.id
                                             }
