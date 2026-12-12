@@ -8,8 +8,8 @@ namespace App\Enums;
  * Transactional mail (receipts, password resets, API sends) gets a reserved
  * share so a large campaign or automation cannot starve it; campaigns and
  * automations share the rest. The two shares sum to the configured rate, so
- * together they never exceed the provider's quota. Each value is the name of
- * the queue rate limiter registered for that lane.
+ * together they never exceed the provider's quota. Each value is the rate
+ * limiter key ThrottleEmailSend counts that lane's sends under.
  */
 enum EmailSendLane: string
 {
@@ -17,13 +17,13 @@ enum EmailSendLane: string
     case Transactional = 'email-delivery-transactional';
 
     /**
-     * The named limiter a send in this lane waits on. A rate too small to
-     * split (or a zero share) leaves transactional mail sharing the bulk
-     * limiter, as every send did before the rate was split.
+     * Whether part of the rate is reserved for transactional mail. A rate too
+     * small to split (or a zero share) leaves transactional mail sharing the
+     * bulk slots, as every send did before the rate was split.
      */
-    public function limiterName(): string
+    public static function reservesTransactionalSlots(): bool
     {
-        return self::reservedTransactionalPerSecond() > 0 ? $this->value : self::Bulk->value;
+        return self::reservedTransactionalPerSecond() > 0;
     }
 
     /**

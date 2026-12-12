@@ -584,8 +584,8 @@ export function EmailReportLayout({
                                     : 'recipients can be retried'}
                                 {metrics.unconfirmed > 0 &&
                                     `, including ${metrics.unconfirmed.toLocaleString()} unconfirmed that may already have arrived`}
-                                . Permanent bounces and complaints are not
-                                retried.
+                                . Temporary bounces, permanent bounces and
+                                complaints are not retried.
                             </CalloutText>
                         </CalloutContent>
                         <CalloutActions>

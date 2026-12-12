@@ -79,21 +79,27 @@ Route::get('/', HomeController::class)->middleware('auth')->name('home');
 // real dashboard lives under the workspace slug, so send them through home.
 Route::redirect('dashboard', '/');
 
+// For responses fetched without a browser session: avatar images, and the open
+// pixel and click redirect that mail clients and link scanners request with no
+// cookie. Starting a session there writes a sessions row per request that
+// nothing ever reads back, which is one row per open after every campaign.
+$statelessMiddleware = [
+    AddLinkHeadersForPreloadedAssets::class,
+    AddQueuedCookiesToResponse::class,
+    EncryptCookies::class,
+    HandleAppearance::class,
+    HandleInertiaRequests::class,
+    PreventRequestForgery::class,
+    SetTeamUrlDefaults::class,
+    ShareErrorsFromSession::class,
+    StartSession::class,
+];
+
 Route::get('avatars/{style}/{seed}.svg', AvatarController::class)
     ->whereIn('style', DiceBearAvatarGenerator::STYLES)
     ->where('seed', '[A-Za-z0-9-]{1,36}')
     ->middleware(['signed:relative', 'throttle:300,1'])
-    ->withoutMiddleware([
-        AddLinkHeadersForPreloadedAssets::class,
-        AddQueuedCookiesToResponse::class,
-        EncryptCookies::class,
-        HandleAppearance::class,
-        HandleInertiaRequests::class,
-        PreventRequestForgery::class,
-        SetTeamUrlDefaults::class,
-        ShareErrorsFromSession::class,
-        StartSession::class,
-    ])
+    ->withoutMiddleware($statelessMiddleware)
     ->name('avatars.show');
 
 // "Continue with Google". Registered even when GOOGLE_CLIENT_ID is empty so
@@ -122,18 +128,26 @@ Route::get('about/notices', [AboutDocumentController::class, 'notices'])
     ->middleware('throttle:60,1')
     ->name('about.notices');
 
+// Every model the public inbox routes below bind is keyed by a uuid column,
+// and PostgreSQL rejects a malformed uuid with an error rather than no match,
+// so each parameter is constrained with whereUuid: a mangled link answers 404,
+// not 500.
 Route::get('forms/{subscribeForm}', [PublicSubscribeFormController::class, 'show'])
+    ->whereUuid('subscribeForm')
     ->name('public.subscribe_forms.show');
 Route::post('forms/{subscribeForm}/subscribe', [PublicSubscribeFormController::class, 'store'])
     ->middleware('throttle:public-subscribe')
+    ->whereUuid('subscribeForm')
     ->name('public.subscribe_forms.store');
 Route::get('confirm/{subscriber}', [SubscriptionConfirmationController::class, 'show'])
     ->middleware(['inbox-signed', 'throttle:10,1'])
+    ->whereUuid('subscriber')
     ->name('public.subscribe.confirm');
 // The page's Confirm button posts to the same signed URL. confirm/* is CSRF
 // exempt in bootstrap/app.php, like unsubscribe/*: the signature guards it.
 Route::post('confirm/{subscriber}', [SubscriptionConfirmationController::class, 'store'])
     ->middleware(['inbox-signed', 'throttle:10,1'])
+    ->whereUuid('subscriber')
     ->name('public.subscribe.confirm.store');
 Route::get('sender-verifications/{teamSender}', TeamSenderVerificationController::class)
     ->whereUuid('teamSender')
@@ -142,9 +156,13 @@ Route::get('sender-verifications/{teamSender}', TeamSenderVerificationController
 
 Route::get('track/emails/{delivery}/open.gif', [EmailTrackingController::class, 'open'])
     ->middleware('inbox-signed')
+    ->withoutMiddleware($statelessMiddleware)
+    ->whereUuid('delivery')
     ->name('emails.track.open');
 Route::get('track/emails/{delivery}/links/{link}', [EmailTrackingController::class, 'click'])
     ->middleware('inbox-signed')
+    ->withoutMiddleware($statelessMiddleware)
+    ->whereUuid(['delivery', 'link'])
     ->name('emails.track.click');
 Route::get('unsubscribe/test', [UnsubscribeController::class, 'showTest'])
     ->name('public.unsubscribe.test');
@@ -152,9 +170,11 @@ Route::get('view/test', [EmailWebViewController::class, 'test'])
     ->name('public.web_view.test');
 Route::get('unsubscribe/{delivery}', [UnsubscribeController::class, 'show'])
     ->middleware('inbox-signed')
+    ->whereUuid('delivery')
     ->name('public.unsubscribe.show');
 Route::post('unsubscribe/{delivery}', [UnsubscribeController::class, 'store'])
     ->middleware(['inbox-signed', 'throttle:public-unsubscribe'])
+    ->whereUuid('delivery')
     ->name('public.unsubscribe.store');
 // Automation mail has no delivery row to key an opt-out to, so it links the
 // subscriber instead. Two segments, so it cannot collide with the delivery
@@ -173,12 +193,15 @@ Route::post('unsubscribe/s/{subscriber}', [UnsubscribeController::class, 'storeF
 // route: the same split as unsubscribe/{delivery} and unsubscribe/s/*.
 Route::get('view/{delivery}', [EmailWebViewController::class, 'campaign'])
     ->middleware('inbox-signed')
+    ->whereUuid('delivery')
     ->name('public.web_view.show');
 Route::get('view/t/{delivery}', [EmailWebViewController::class, 'transactional'])
     ->middleware('inbox-signed')
+    ->whereUuid('delivery')
     ->name('public.web_view.transactional.show');
 Route::get('view/a/{delivery}', [EmailWebViewController::class, 'automation'])
     ->middleware('inbox-signed')
+    ->whereUuid('delivery')
     ->name('public.web_view.automation.show');
 
 Route::post('webhooks/aws/ses', AwsSesWebhookController::class)
@@ -198,6 +221,8 @@ Route::prefix('{current_team}')
                 ->name('list_hygiene.inactive.destroy');
             Route::delete('list-hygiene/undeliverable', [ListHygieneController::class, 'destroyUndeliverable'])
                 ->name('list_hygiene.undeliverable.destroy');
+            Route::post('list-hygiene/undeliverable/unsuppress', [ListHygieneController::class, 'unsuppress'])
+                ->name('list_hygiene.undeliverable.unsuppress');
 
             Route::get('audiences/{audience}/exports/{format}', [ContactExportController::class, 'audience'])
                 ->whereIn('format', ['csv', 'xls'])
@@ -327,6 +352,8 @@ Route::prefix('{current_team}')
             Route::get('emails/{email}/check-links', EmailLinkCheckController::class)
                 ->middleware('throttle:10,1')
                 ->name('emails.check-links');
+            Route::post('emails/{email}/duplicate', [EmailController::class, 'duplicate'])
+                ->name('emails.duplicate');
             Route::get('emails/{email}/compose-preview', [EmailController::class, 'composePreview'])
                 ->name('emails.compose-preview');
             Route::post('emails/{email}/design-assistant', [DesignAssistantController::class, 'campaign'])

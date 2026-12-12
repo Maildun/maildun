@@ -20,7 +20,7 @@ test('email index follows the audience plain table presentation', function () {
         ->toContain('<AvatarGroupCount className="w-auto! min-w-6 px-1 text-[10px] tabular-nums">')
         ->toContain('data-test="email-row"')
         ->toContain('data-test="campaign-name-link"')
-        ->toContain('className="font-medium underline-offset-4 hover:underline"')
+        ->toContain('className="truncate font-medium underline-offset-4 hover:underline"')
         ->toMatch('/isDraft\\(email.status\\)\\s*\\?\\s*edit\\(\\[/')
         ->toContain('<div className="flex min-w-0 flex-col">')
         ->toContain('<TableCell className="text-right">')

@@ -4,6 +4,7 @@ import {
     Delete02Icon,
     MailBlock01Icon,
     MailRemove01Icon,
+    MailValidation01Icon,
     UserGroupIcon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -13,6 +14,7 @@ import {
     destroyInactive,
     destroyUndeliverable,
     destroyUnconfirmed,
+    unsuppress,
 } from '@/actions/App/Http/Controllers/ListHygieneController';
 import { ActiveFilters } from '@/components/active-filters';
 import { FilterMenu } from '@/components/filter-menu';
@@ -176,6 +178,13 @@ export default function ListHygieneIndex({
         pageIds.length > 0 && pageIds.every((id) => selected.has(id));
     const someSelected = pageIds.some((id) => selected.has(id));
     const copy = hygieneCopy[filters.kind];
+    const canUnsuppressSelected =
+        filters.kind === 'undeliverable' &&
+        subscribers.data.some(
+            (subscriber) =>
+                selected.has(subscriber.uuid) &&
+                subscriber.health_reason === 'repeated_transient_bounce',
+        );
 
     const updateFilters = (next: Partial<HygieneFilters>) => {
         setSelected(new Set());
@@ -199,6 +208,19 @@ export default function ListHygieneIndex({
             },
             onFinish: () => setProcessing(false),
         });
+    };
+
+    const unsuppressSelected = () => {
+        router.post(
+            unsuppress.url(currentTeam.slug),
+            { subscribers: [...selected] },
+            {
+                preserveScroll: true,
+                onStart: () => setProcessing(true),
+                onSuccess: () => setSelected(new Set()),
+                onFinish: () => setProcessing(false),
+            },
+        );
     };
 
     return (
@@ -576,7 +598,9 @@ export default function ListHygieneIndex({
                                                             'unconfirmed'
                                                                 ? 'secondary'
                                                                 : filters.kind ===
-                                                                    'inactive'
+                                                                        'inactive' ||
+                                                                    subscriber.health_reason ===
+                                                                        'repeated_transient_bounce'
                                                                   ? 'orange'
                                                                   : 'destructive'
                                                         }
@@ -614,6 +638,22 @@ export default function ListHygieneIndex({
                             noun={['subscriber', 'subscribers']}
                             onClear={() => setSelected(new Set())}
                         >
+                            {canUnsuppressSelected && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={processing}
+                                    data-test="hygiene-unsuppress"
+                                    onClick={unsuppressSelected}
+                                >
+                                    <HugeiconsIcon
+                                        icon={MailValidation01Icon}
+                                        data-icon="inline-start"
+                                    />
+                                    Remove suppression
+                                </Button>
+                            )}
                             <Button
                                 type="button"
                                 variant="destructive"

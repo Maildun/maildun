@@ -3,9 +3,8 @@
 namespace App\Concerns;
 
 use App\Enums\EmailSendLane;
+use App\Jobs\Middleware\ThrottleEmailSend;
 use DateTimeInterface;
-use Illuminate\Queue\Middleware\RateLimited;
-use Illuminate\Queue\Middleware\RateLimitedWithRedis;
 
 /**
  * Holds outbound sends to the instance's configured send rate.
@@ -21,8 +20,9 @@ trait ThrottlesEmailDelivery
     public const int RETRY_WINDOW_HOURS = 6;
 
     /**
-     * Three genuine transport failures still fail the delivery. This is counted
-     * separately from attempts, so waiting for a rate-limit slot never does.
+     * Three genuine transport failures or timeouts still fail the delivery.
+     * This is counted separately from attempts, so waiting for a rate-limit
+     * slot never does.
      */
     public int $maxExceptions = 3;
 
@@ -38,15 +38,19 @@ trait ThrottlesEmailDelivery
     }
 
     /**
-     * A throttled job is released back onto the queue each time it misses a
-     * slot, and every release consumes an attempt. Bound those by time instead,
-     * so a busy queue cannot exhaust $tries and fail a recipient nothing is
-     * actually wrong with. Without a rate limit there is nothing to wait for,
-     * so the plain $tries budget stands.
+     * A throttled job is released back onto the queue when it finds no slot,
+     * and every release consumes an attempt. Bound those by time instead, so a
+     * busy queue cannot exhaust $tries and fail a recipient nothing is wrong
+     * with.
+     *
+     * This is set whether or not a limit is configured. The queue stores the
+     * window when the job is dispatched, so a job queued while the limit was
+     * off, or by a web process still running older configuration, would
+     * otherwise fail after three misses once a worker applies the limit.
      */
     public function retryUntil(): ?DateTimeInterface
     {
-        return $this->emailRateLimitIsEnabled() ? now()->addHours(self::RETRY_WINDOW_HOURS) : null;
+        return now()->addHours(self::RETRY_WINDOW_HOURS);
     }
 
     /**
@@ -62,7 +66,7 @@ trait ThrottlesEmailDelivery
 
     /**
      * Which share of the send rate this job draws from. Campaign and automation
-     * mail share the bulk lane; transactional mail overrides this.
+     * mail share the bulk lane; transactional and test mail override this.
      */
     protected function sendLane(): EmailSendLane
     {
@@ -76,12 +80,7 @@ trait ThrottlesEmailDelivery
             return [];
         }
 
-        $limiterName = $this->sendLane()->limiterName();
-        $middleware = config('cache.default') === 'redis'
-            ? new RateLimitedWithRedis($limiterName)
-            : new RateLimited($limiterName);
-
-        return [$middleware->releaseAfter(max(1, (int) config('delivery.rate_limit.release_after')))];
+        return [new ThrottleEmailSend($this->sendLane())];
     }
 
     private function emailRateLimitIsEnabled(): bool

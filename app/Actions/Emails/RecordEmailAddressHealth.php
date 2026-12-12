@@ -146,6 +146,30 @@ class RecordEmailAddressHealth
         ));
     }
 
+    /**
+     * Lift the suppressions a run of temporary bounces caused, for when the
+     * person says their mailbox works again. The address starts a new run of
+     * bounces. Permanent bounces and complaints stay suppressed.
+     *
+     * @param  list<string>  $emails
+     * @return int The number of addresses lifted.
+     */
+    public function liftRepeatedBounceSuppressions(Team $team, array $emails): int
+    {
+        return EmailAddressHealth::query()
+            ->whereBelongsTo($team)
+            ->whereIn('email', array_map($this->normalize(...), $emails))
+            ->where('status', EmailAddressHealthStatus::Suppressed)
+            ->where('reason', EmailAddressHealthReason::RepeatedTransientBounce)
+            ->update([
+                'status' => EmailAddressHealthStatus::Unknown->value,
+                'reason' => null,
+                'detail' => null,
+                'suppressed_at' => null,
+                'recent_soft_bounces' => null,
+            ]);
+    }
+
     public function recordPermanentBounce(
         Team $team,
         string $email,

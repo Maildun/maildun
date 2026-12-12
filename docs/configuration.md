@@ -71,7 +71,9 @@ The application-wide `MAIL_*` values are used for system notifications, never as
 
 See [Amazon SES](email-delivery/amazon-ses.md) and [SMTP](email-delivery/smtp.md).
 
-Set `MAIL_RATE_LIMIT_PER_SECOND` to a value within the provider's accepted send rate. A value of `0` disables application-side limiting. `MAIL_RATE_LIMIT_TRANSACTIONAL_SHARE` (default `20`) reserves that percentage of the rate for transactional email, rounded down but never below one message per second; campaigns and automations share the rest, so the two never exceed the configured rate together. Transactional email is capped at its share even when no campaign is sending, so raise it if your API sends arrive in bursts. A rate of `1`, or a share of `0`, puts every send on one shared limit. While a limit is on, campaigns load recipients a few minutes ahead of sending rather than all at once. `MAIL_RATE_LIMIT_RELEASE_AFTER` controls how many seconds a send job waits before asking for a slot again.
+Set `MAIL_RATE_LIMIT_PER_SECOND` to a value within the provider's accepted send rate. A value of `0` disables application-side limiting. `MAIL_RATE_LIMIT_TRANSACTIONAL_SHARE` (default `20`) reserves that percentage of the rate for transactional email, rounded down but never below one message per second; campaigns and automations share the rest, so the two never exceed the configured rate together. Transactional and test email also use any of the campaign share that campaigns leave free; campaigns and automations never use the reserved share. A rate of `1`, or a share of `0`, puts every send on one shared limit. While a limit is on, campaigns load recipients a few minutes ahead of sending rather than all at once.
+
+A send that finds no free slot waits for one inside its worker for up to `MAIL_RATE_LIMIT_MAX_WAIT` seconds (default `10`), then goes back on the queue for a random delay of up to `MAIL_RATE_LIMIT_RELEASE_AFTER` seconds (default `5`).
 
 ## Storage
 

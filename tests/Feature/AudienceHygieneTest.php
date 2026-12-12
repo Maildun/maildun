@@ -183,6 +183,113 @@ test('workspace list hygiene shows suppressed addresses as undeliverable', funct
             ->where('subscribers.data.0.health_event_at', fn (mixed $value): bool => is_string($value)));
 });
 
+test('removing a suppression lifts one caused by repeated temporary bounces and keeps the subscriber', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $audience = Audience::factory()->for($team)->create();
+    $subscriber = Subscriber::factory()->for($audience)->create(['email' => 'full@example.com']);
+    $health = EmailAddressHealth::factory()->for($team)->suppressed()->create([
+        'email' => $subscriber->email,
+        'reason' => EmailAddressHealthReason::RepeatedTransientBounce,
+        'detail' => 'MailboxFull',
+        'soft_bounce_count' => 3,
+        'recent_soft_bounces' => [
+            now()->subDays(3)->toIso8601String(),
+            now()->subDays(2)->toIso8601String(),
+            now()->subDay()->toIso8601String(),
+        ],
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('list_hygiene.undeliverable.unsuppress', $team), [
+            'subscribers' => [$subscriber->uuid],
+        ])
+        ->assertRedirect()
+        ->assertInertiaFlash('toast.type', 'success')
+        ->assertInertiaFlash('toast.message', 'Removed the suppression from 1 address(es).');
+
+    expect($health->fresh())
+        ->status->toBe(EmailAddressHealthStatus::Unknown)
+        ->reason->toBeNull()
+        ->detail->toBeNull()
+        ->suppressed_at->toBeNull()
+        ->recent_soft_bounces->toBeNull()
+        ->soft_bounce_count->toBe(3);
+    $this->assertModelExists($subscriber);
+});
+
+test('removing a suppression keeps one caused by a permanent bounce or complaint', function (EmailAddressHealthReason $reason) {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $audience = Audience::factory()->for($team)->create();
+    $subscriber = Subscriber::factory()->for($audience)->unsubscribed()->create(['email' => 'gone@example.com']);
+    $health = EmailAddressHealth::factory()->for($team)->suppressed()->create([
+        'email' => $subscriber->email,
+        'reason' => $reason,
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('list_hygiene.undeliverable.unsuppress', $team), [
+            'subscribers' => [$subscriber->uuid],
+        ])
+        ->assertRedirect()
+        ->assertInertiaFlash('toast.type', 'warning')
+        ->assertInertiaFlash('toast.message', 'No suppression was removed. 1 address(es) stay suppressed after a permanent bounce or spam complaint.');
+
+    expect($health->fresh())
+        ->status->toBe(EmailAddressHealthStatus::Suppressed)
+        ->reason->toBe($reason);
+})->with([
+    'a permanent bounce' => [EmailAddressHealthReason::PermanentBounce],
+    'a spam complaint' => [EmailAddressHealthReason::Complaint],
+]);
+
+test('removing a suppression leaves the same address suppressed in another workspace', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $audience = Audience::factory()->for($team)->create();
+    $subscriber = Subscriber::factory()->for($audience)->create(['email' => 'full@example.com']);
+    EmailAddressHealth::factory()->for($team)->suppressed()->create([
+        'email' => $subscriber->email,
+        'reason' => EmailAddressHealthReason::RepeatedTransientBounce,
+    ]);
+    $otherHealth = EmailAddressHealth::factory()->suppressed()->create([
+        'email' => $subscriber->email,
+        'reason' => EmailAddressHealthReason::RepeatedTransientBounce,
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('list_hygiene.undeliverable.unsuppress', $team), [
+            'subscribers' => [$subscriber->uuid],
+        ])
+        ->assertRedirect();
+
+    expect($otherHealth->fresh()->status)->toBe(EmailAddressHealthStatus::Suppressed);
+});
+
+test('members cannot remove a suppression', function () {
+    $owner = User::factory()->create();
+    $member = User::factory()->create();
+    $team = Team::factory()->create();
+    $team->members()->attach($owner, ['role' => TeamRole::Owner->value]);
+    $team->members()->attach($member, ['role' => TeamRole::Member->value]);
+    assignViewerRole($team, $member);
+    $audience = Audience::factory()->for($team)->create();
+    $subscriber = Subscriber::factory()->for($audience)->create(['email' => 'full@example.com']);
+    $health = EmailAddressHealth::factory()->for($team)->suppressed()->create([
+        'email' => $subscriber->email,
+        'reason' => EmailAddressHealthReason::RepeatedTransientBounce,
+    ]);
+
+    $this->actingAs($member)
+        ->post(route('list_hygiene.undeliverable.unsuppress', $team), [
+            'subscribers' => [$subscriber->uuid],
+        ])
+        ->assertForbidden();
+
+    expect($health->fresh()->status)->toBe(EmailAddressHealthStatus::Suppressed);
+});
+
 test('workspace cleanup removes selected unconfirmed subscribers only', function () {
     $user = User::factory()->create();
     $team = $user->currentTeam;

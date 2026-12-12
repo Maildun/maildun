@@ -17,14 +17,27 @@ enum EmailDeliveryStatus: string
     case Cancelled = 'cancelled';
 
     /**
-     * Transient send problems that can be queued again. Permanent bounces and
-     * complaints are not retryable.
+     * Send problems a deliberate retry may queue again. A temporary bounce
+     * (Delayed) is not one: the provider already retried it for hours before
+     * reporting it, so it counts toward suppressing the address instead.
+     * Permanent bounces and complaints are never retried.
      *
      * @return list<self>
      */
     public static function retryable(): array
     {
-        return [self::Failed, self::Rejected, self::Delayed];
+        return [self::Failed, self::Rejected];
+    }
+
+    /**
+     * Outcomes reports count as failed: everything retryable plus temporary
+     * bounces.
+     *
+     * @return list<self>
+     */
+    public static function failedOrDelayed(): array
+    {
+        return [...self::retryable(), self::Delayed];
     }
 
     public function isRetryable(): bool

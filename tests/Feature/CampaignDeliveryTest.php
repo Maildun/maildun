@@ -734,7 +734,7 @@ test('ses workspace providers require a configuration set and feedback topic', f
         ->and(fn () => app(TeamMailer::class)->resolve($team))->toThrow(EmailTransportException::class);
 });
 
-test('failed and delayed deliveries can be retried without touching bounces', function () {
+test('a retry queues failed deliveries again but leaves temporary and permanent bounces alone', function () {
     Bus::fake();
 
     $user = User::factory()->create();
@@ -773,12 +773,12 @@ test('failed and delayed deliveries can be retried without touching bounces', fu
         ->post(route('emails.retry', [$user->currentTeam, $email]))
         ->assertRedirect(route('emails.show', [$user->currentTeam, $email]));
 
-    Bus::assertBatched(fn (PendingBatch $batch): bool => $batch->jobs->count() === 2
+    Bus::assertBatched(fn (PendingBatch $batch): bool => $batch->jobs->count() === 1
         && $batch->jobs->every(fn (object $job): bool => $job instanceof SendEmailDelivery));
 
     expect($failed->fresh()->status)->toBe(EmailDeliveryStatus::Queued)
         ->and($failed->fresh()->failure_reason)->toBeNull()
-        ->and($delayed->fresh()->status)->toBe(EmailDeliveryStatus::Queued)
+        ->and($delayed->fresh()->status)->toBe(EmailDeliveryStatus::Delayed)
         ->and($bounced->fresh()->status)->toBe(EmailDeliveryStatus::Bounced)
         ->and($email->fresh()->status)->toBe(EmailStatus::Sending);
 });
@@ -987,6 +987,7 @@ test('each recipient row says whether it can be retried and why not', function (
     'a campaign still sending' => [EmailStatus::Sending, EmailDeliveryStatus::Failed, SubscriberStatus::Subscribed, false, false, 'Wait until this campaign finishes sending.'],
     'an unsubscribed recipient' => [EmailStatus::PartiallyFailed, EmailDeliveryStatus::Failed, SubscriberStatus::Unsubscribed, false, false, 'This recipient has unsubscribed.'],
     'a suppressed address' => [EmailStatus::PartiallyFailed, EmailDeliveryStatus::Failed, SubscriberStatus::Subscribed, true, false, 'This address is suppressed after it bounced or reported a spam complaint.'],
+    'a temporary bounce' => [EmailStatus::PartiallyFailed, EmailDeliveryStatus::Delayed, SubscriberStatus::Subscribed, false, false, 'Temporary bounces are not retried. The address is suppressed after 3 in a row.'],
     'a permanent bounce' => [EmailStatus::Sent, EmailDeliveryStatus::Bounced, SubscriberStatus::Subscribed, false, false, 'Permanent bounces are never retried.'],
     'a spam complaint' => [EmailStatus::Sent, EmailDeliveryStatus::Complained, SubscriberStatus::Subscribed, false, false, 'Spam complaints are never retried.'],
     'a delivered message' => [EmailStatus::Sent, EmailDeliveryStatus::Delivered, SubscriberStatus::Subscribed, false, false, null],

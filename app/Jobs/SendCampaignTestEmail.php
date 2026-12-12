@@ -2,6 +2,8 @@
 
 namespace App\Jobs;
 
+use App\Concerns\ThrottlesEmailDelivery;
+use App\Enums\EmailSendLane;
 use App\Enums\TestSendStatus;
 use App\Exceptions\EmailTransportException;
 use App\Mail\ComposedEmailTest;
@@ -13,7 +15,7 @@ use Throwable;
 
 class SendCampaignTestEmail implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, ThrottlesEmailDelivery;
 
     public int $timeout = 45;
 
@@ -30,6 +32,15 @@ class SendCampaignTestEmail implements ShouldQueue
         public string $plainText,
     ) {
         $this->onQueue((string) config('delivery.queues.transactional'));
+    }
+
+    /**
+     * A person is waiting on this message, so it may use the transactional
+     * reserve of the send rate rather than queue behind a campaign.
+     */
+    protected function sendLane(): EmailSendLane
+    {
+        return EmailSendLane::Transactional;
     }
 
     public function handle(TeamMailer $teamMailer): void

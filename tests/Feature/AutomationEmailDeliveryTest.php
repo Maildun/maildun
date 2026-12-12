@@ -175,7 +175,8 @@ test('an automation email waits for a send slot instead of failing its run', fun
     Queue::fake([SendAutomationEmailDelivery::class, ProcessAutomationRun::class]);
     Mail::fake();
     config()->set('delivery.rate_limit.per_second', 1);
-    config()->set('delivery.rate_limit.release_after', 5);
+    config()->set('delivery.rate_limit.max_wait_seconds', 0);
+    config()->set('delivery.rate_limit.release_after', 1);
     $this->freezeTime();
     [, $first] = queuedAutomationSend();
     [$waitingRun, $waiting] = queuedAutomationSend();
@@ -190,7 +191,7 @@ test('an automation email waits for a send slot instead of failing its run', fun
     };
 
     $runThroughMiddleware($first->id)->assertNotReleased();
-    $runThroughMiddleware($waiting->id)->assertReleased(5);
+    $runThroughMiddleware($waiting->id)->assertReleased(1);
 
     Mail::assertSentCount(1);
     expect($waiting->refresh()->status)->toBe(EmailDeliveryStatus::Queued)

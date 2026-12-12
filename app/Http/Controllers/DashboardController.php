@@ -136,7 +136,7 @@ class DashboardController extends Controller
                     ->first() ?? []),
                 'failed' => (clone $deliveries)
                     ->where('send_attempted_at', '>=', $periodStart)
-                    ->whereIn('status', EmailDeliveryStatus::retryable())
+                    ->whereIn('status', EmailDeliveryStatus::failedOrDelayed())
                     ->count(),
                 'performance' => $this->performance($subscribers, $deliveries, $periodStart, $today),
             ],

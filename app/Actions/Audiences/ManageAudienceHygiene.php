@@ -2,6 +2,7 @@
 
 namespace App\Actions\Audiences;
 
+use App\Actions\Emails\RecordEmailAddressHealth;
 use App\Concerns\SearchesText;
 use App\Enums\EmailAddressHealthStatus;
 use App\Enums\SubscriberStatus;
@@ -19,6 +20,8 @@ use Illuminate\Validation\ValidationException;
 class ManageAudienceHygiene
 {
     use SearchesText;
+
+    public function __construct(private RecordEmailAddressHealth $emailHealth) {}
 
     /** @return array{unconfirmed: int, inactive: int} */
     public function handle(Audience $audience): array
@@ -190,6 +193,33 @@ class ManageAudienceHygiene
             $this->teamSubscribersQuery($team, $subscriberUuids),
             $team,
         )->delete();
+    }
+
+    /**
+     * Lift the suppression of the selected undeliverable subscribers' addresses
+     * where a run of temporary bounces caused it. Counts are of addresses, so
+     * one address in two audiences counts once.
+     *
+     * @param  list<string>  $subscriberUuids
+     * @return array{lifted: int, kept: int}
+     */
+    public function liftTeamSuppressions(Team $team, array $subscriberUuids): array
+    {
+        /** @var list<string> $emails */
+        $emails = $this->applyUndeliverableCriteria(
+            $this->teamSubscribersQuery($team, $subscriberUuids),
+            $team,
+        )->distinct()->pluck('email')->all();
+
+        $lifted = $this->emailHealth->liftRepeatedBounceSuppressions($team, $emails);
+
+        return [
+            'lifted' => $lifted,
+            'kept' => EmailAddressHealth::query()
+                ->suppressedFor($team)
+                ->whereIn('email', $emails)
+                ->count(),
+        ];
     }
 
     /**

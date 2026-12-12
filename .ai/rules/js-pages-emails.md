@@ -8,8 +8,8 @@ paths:
 ## Campaign delivery is SES first with local SMTP
 Production campaign delivery uses Laravel's Amazon SES transport and verified SES to SNS feedback. Local development uses SMTP. Maildun owns open and click tracking; do not enable or count SES open and click events because that would duplicate metrics. Send one SES message per recipient and correlate with campaign_uuid and delivery_uuid tags.
 
-## Failed sends retry; permanent bounces do not
-Job retries (3 tries, backoff) are automatic. After the campaign finishes, failed, rejected, and delayed deliveries can be queued again from the report (bulk or per recipient). Permanent SES bounces and complaints unsubscribe the subscriber and must not be retried. Transient bounces become Delayed and stay subscribed so they can be retried.
+## Failed sends retry; bounces do not
+Job retries (3 tries, backoff) are automatic. After the campaign finishes, failed and rejected deliveries can be queued again from the report (bulk or per recipient). Permanent SES bounces and complaints unsubscribe the subscriber and must not be retried. Transient bounces become Delayed, stay subscribed, and are not retried either: SES already retried them for hours. Instead RecordEmailAddressHealth counts mailbox-level ones, and CONSECUTIVE_SOFT_BOUNCE_LIMIT (3) in a row with no delivery between suppresses the address for marketing mail (reason repeated_transient_bounce) without unsubscribing the subscriber. Reports still count Delayed as failed via `EmailDeliveryStatus::failedOrDelayed()`.
 
 ## Campaign Overview has no activity chart
 emails/show Overview is insights plus delivery health. Do not bring back CampaignOverviewChart or an overview.series prop — unique open/click rates already live in the report metric cards and Human engagement.

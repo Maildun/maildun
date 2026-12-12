@@ -22,11 +22,14 @@ return [
     | transactional mail, so a large campaign or automation cannot starve
     | receipts and password resets. It is rounded down but never below one
     | message per second; campaigns and automations share the rest, so the
-    | two together never exceed the configured rate. Transactional mail is
-    | capped at its share, so raise it if your API sends arrive in bursts.
-    | A rate of 1, or a share of 0, leaves every send sharing one limit.
+    | two together never exceed the configured rate. Transactional and test
+    | mail also take any bulk slot campaigns leave free; campaigns and
+    | automations never take a reserved one. A rate of 1, or a share of 0,
+    | leaves every send sharing one limit.
     |
-    | "release_after" is how long a job waits before asking for a slot again.
+    | A send that finds no free slot waits for one inside the worker for up to
+    | "max_wait_seconds", then goes back on the queue for a random delay of up
+    | to "release_after" seconds, so released jobs do not return together.
     |
     | While a limit is on, a campaign also loads its recipients a few minutes
     | of sending ahead rather than all at once, so every queued delivery gets
@@ -37,6 +40,7 @@ return [
     'rate_limit' => [
         'per_second' => (int) env('MAIL_RATE_LIMIT_PER_SECOND', 0),
         'transactional_share' => (int) env('MAIL_RATE_LIMIT_TRANSACTIONAL_SHARE', 20),
+        'max_wait_seconds' => (int) env('MAIL_RATE_LIMIT_MAX_WAIT', 10),
         'release_after' => (int) env('MAIL_RATE_LIMIT_RELEASE_AFTER', 5),
     ],
 
