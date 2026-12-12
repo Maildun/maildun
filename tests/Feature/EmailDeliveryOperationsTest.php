@@ -5,26 +5,27 @@ use App\Console\Commands\ResumeEmailDeliveriesCommand;
 use App\Enums\EmailDeliveryStatus;
 use App\Enums\EmailSendLane;
 use App\Enums\EmailStatus;
+use App\Jobs\Middleware\ThrottleEmailSend;
 use App\Jobs\PrepareEmailSendChunk;
 use App\Jobs\ProcessAutomationRun;
 use App\Jobs\SendAutomationEmailDelivery;
 use App\Jobs\SendCampaignTestEmail;
 use App\Jobs\SendEmailDelivery;
 use App\Jobs\SendTransactionalEmailDelivery;
+use App\Jobs\SendTransactionalEmailTest;
 use App\Models\Email;
 use App\Models\EmailDelivery;
 use App\Models\EmailDeliveryAttempt;
 use App\Models\TransactionalEmail;
 use App\Models\TransactionalEmailDelivery;
-use Illuminate\Cache\RateLimiting\Limit;
+use Carbon\CarbonInterval;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Pipeline\Pipeline;
-use Illuminate\Queue\Middleware\RateLimited;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 
 /**
@@ -118,25 +119,72 @@ test('an operator can collapse delivery onto a single queue', function () {
 |--------------------------------------------------------------------------
 */
 
+/**
+ * A stand-in for the queued job ThrottleEmailSend wraps, recording a release.
+ */
+function throttledSendJob(): object
+{
+    return new class
+    {
+        public ?int $releasedAfter = null;
+
+        public function release(int $delay = 0): void
+        {
+            $this->releasedAfter = $delay;
+        }
+    };
+}
+
+/**
+ * Run one send through the throttle and report whether it reached the send.
+ */
+function sendThroughThrottle(EmailSendLane $lane, ?object $job = null): bool
+{
+    $sent = false;
+
+    (new ThrottleEmailSend($lane))->handle(
+        $job ?? throttledSendJob(),
+        function () use (&$sent): void {
+            $sent = true;
+        },
+    );
+
+    return $sent;
+}
+
 test('no rate limit is applied when the operator has not configured one', function () {
     config()->set('delivery.rate_limit.per_second', 0);
 
-    $job = new SendEmailDelivery(1);
-
-    expect($job->middleware())->each->not->toBeInstanceOf(RateLimited::class)
-        ->and($job->retryUntil())->toBeNull()
-        ->and($job->tries)->toBe(3);
+    expect((new SendEmailDelivery(1))->middleware())->each->not->toBeInstanceOf(ThrottleEmailSend::class);
 });
 
-test('a configured send rate throttles every send job', function (string $jobClass) {
-    config()->set('delivery.rate_limit.per_second', 14);
-    config()->set('delivery.rate_limit.release_after', 7);
+test('a send job is bounded by time whether or not a rate limit is configured', function (int $perSecond) {
+    config()->set('delivery.rate_limit.per_second', $perSecond);
+    $this->travelTo('2026-01-01 00:00:00');
 
-    $throttles = collect((new $jobClass(1))->middleware())->whereInstanceOf(RateLimited::class);
+    $job = new SendEmailDelivery(1);
+
+    // The window is stored when the job is dispatched, so a job queued while
+    // the limit is off must still survive waiting for slots once it is on.
+    // maxExceptions still stops three genuine transport failures.
+    expect($job->retryUntil()?->format('Y-m-d H:i:s'))->toBe('2026-01-01 06:00:00')
+        ->and($job->maxExceptions)->toBe(3);
+})->with([0, 14]);
+
+test('a configured send rate throttles each send in its lane', function (Closure $makeJob, EmailSendLane $lane) {
+    config()->set('delivery.rate_limit.per_second', 14);
+
+    $throttles = collect($makeJob()->middleware())->whereInstanceOf(ThrottleEmailSend::class);
 
     expect($throttles)->toHaveCount(1)
-        ->and($throttles->sole()->releaseAfter)->toBe(7);
-})->with([SendEmailDelivery::class, SendTransactionalEmailDelivery::class, SendAutomationEmailDelivery::class]);
+        ->and($throttles->sole()->lane)->toBe($lane);
+})->with([
+    'campaign delivery' => [fn () => new SendEmailDelivery(1), EmailSendLane::Bulk],
+    'automation delivery' => [fn () => new SendAutomationEmailDelivery(1), EmailSendLane::Bulk],
+    'transactional delivery' => [fn () => new SendTransactionalEmailDelivery(1), EmailSendLane::Transactional],
+    'campaign test email' => [fn () => new SendCampaignTestEmail(1, 'test@example.com', 'Subject', '<p>Hi</p>', 'Hi'), EmailSendLane::Transactional],
+    'transactional test email' => [fn () => new SendTransactionalEmailTest(1, 'test@example.com', 'Subject', '<p>Hi</p>'), EmailSendLane::Transactional],
+]);
 
 test('a campaign delivery that can no longer send is dropped before it takes a send slot', function (string $reason) {
     $this->freezeTime();
@@ -160,18 +208,56 @@ test('a campaign delivery that can no longer send is dropped before it takes a s
         ->and(passesDeliveryMiddleware(new SendEmailDelivery($waiting->id)))->toBeTrue();
 })->with(['its batch was cancelled', 'its campaign was stopped', 'it was already sent']);
 
-test('campaign and automation sends cannot take the send slots reserved for transactional mail', function () {
+test('campaign and automation sends stop at the bulk rate and leave the transactional reserve free', function () {
     $this->freezeTime();
     // Four slots a second for bulk mail, one reserved for transactional.
     config()->set('delivery.rate_limit.per_second', 5);
+    config()->set('delivery.rate_limit.max_wait_seconds', 0);
+    config()->set('delivery.rate_limit.release_after', 1);
+    $throttledBulkSend = throttledSendJob();
 
-    $bulkSends = collect(range(1, 5))
+    $bulkSends = collect(range(1, 4))
         ->filter(fn (int $deliveryId): bool => passesDeliveryMiddleware(new SendAutomationEmailDelivery($deliveryId)))
         ->count();
 
     expect($bulkSends)->toBe(4)
+        ->and(sendThroughThrottle(EmailSendLane::Bulk, $throttledBulkSend))->toBeFalse()
+        ->and($throttledBulkSend->releasedAfter)->toBe(1)
         ->and(passesDeliveryMiddleware(new SendTransactionalEmailDelivery(1)))->toBeTrue()
         ->and(passesDeliveryMiddleware(new SendTransactionalEmailDelivery(2)))->toBeFalse();
+});
+
+test('transactional sends use their reserve and then any free bulk slot', function () {
+    $this->freezeTime();
+    // Four slots a second for bulk mail, one reserved for transactional.
+    config()->set('delivery.rate_limit.per_second', 5);
+    config()->set('delivery.rate_limit.max_wait_seconds', 0);
+
+    $transactionalSends = collect(range(1, 6))
+        ->map(fn (): bool => sendThroughThrottle(EmailSendLane::Transactional))
+        ->all();
+
+    expect($transactionalSends)->toBe([true, true, true, true, true, false])
+        ->and(sendThroughThrottle(EmailSendLane::Bulk))->toBeFalse();
+});
+
+test('a send that misses a slot waits for the next one instead of going back on the queue', function () {
+    config()->set('delivery.rate_limit.per_second', 1);
+    config()->set('delivery.rate_limit.max_wait_seconds', 5);
+    $this->freezeTime();
+    Sleep::fake(syncWithCarbon: true);
+    $requestedSleeps = [];
+    Sleep::whenFakingSleep(function (CarbonInterval $duration) use (&$requestedSleeps): void {
+        $requestedSleeps[] = $duration->totalMilliseconds;
+    });
+    $waitingSend = throttledSendJob();
+    sendThroughThrottle(EmailSendLane::Bulk);
+
+    $sent = sendThroughThrottle(EmailSendLane::Bulk, $waitingSend);
+
+    expect($sent)->toBeTrue()
+        ->and($waitingSend->releasedAfter)->toBeNull()
+        ->and($requestedSleeps)->not->toBeEmpty()->each->toBeBetween(100, 300);
 });
 
 test('the automation engine never waits for a send slot', function () {
@@ -181,48 +267,26 @@ test('the automation engine never waits for a send slot', function () {
     expect(class_uses_recursive(ProcessAutomationRun::class))->not->toContain(ThrottlesEmailDelivery::class);
 });
 
-test('a throttled job is bounded by time so waiting for a slot never fails a recipient', function () {
-    config()->set('delivery.rate_limit.per_second', 14);
-
-    $job = new SendEmailDelivery(1);
-
-    // maxExceptions still stops it after three genuine transport failures; the
-    // attempt budget is what waiting for a slot would otherwise exhaust.
-    expect($job->retryUntil())->not->toBeNull()
-        ->and($job->maxExceptions)->toBe(3);
-});
-
-test('the named limiter reflects the configured rate', function () {
-    config()->set('delivery.rate_limit.per_second', 0);
-    expect(RateLimiter::limiter(EmailSendLane::Bulk->limiterName())())->toBeInstanceOf(Limit::class)
-        ->and(RateLimiter::limiter(EmailSendLane::Bulk->limiterName())()->maxAttempts)->toBe(PHP_INT_MAX);
-
-    config()->set('delivery.rate_limit.per_second', 14);
-    $limit = RateLimiter::limiter(EmailSendLane::Bulk->limiterName())();
-
-    expect($limit->maxAttempts)->toBe(12)
-        ->and($limit->decaySeconds)->toBe(1);
-});
-
 test('the send rate is split into a reserved transactional share and the rest for bulk mail', function (
     int $perSecond,
     int $transactionalShare,
     int $bulkSlots,
     int $transactionalSlots,
-    string $transactionalLimiter,
+    bool $reservesTransactionalSlots,
 ) {
     config()->set('delivery.rate_limit.per_second', $perSecond);
     config()->set('delivery.rate_limit.transactional_share', $transactionalShare);
 
-    expect(RateLimiter::limiter(EmailSendLane::Bulk->limiterName())()->maxAttempts)->toBe($bulkSlots)
-        ->and(RateLimiter::limiter(EmailSendLane::Transactional->limiterName())()->maxAttempts)->toBe($transactionalSlots)
-        ->and(EmailSendLane::Transactional->limiterName())->toBe($transactionalLimiter);
+    expect(EmailSendLane::Bulk->perSecond())->toBe($bulkSlots)
+        ->and(EmailSendLane::Transactional->perSecond())->toBe($transactionalSlots)
+        ->and(EmailSendLane::reservesTransactionalSlots())->toBe($reservesTransactionalSlots);
 })->with([
-    'a fifth of the rate, rounded down' => [14, 20, 12, 2, 'email-delivery-transactional'],
-    'at least one message a second' => [3, 20, 2, 1, 'email-delivery-transactional'],
-    'never the whole rate' => [10, 100, 1, 9, 'email-delivery-transactional'],
-    'too small a rate to split' => [1, 20, 1, 1, 'email-delivery'],
-    'no share reserved' => [14, 0, 14, 14, 'email-delivery'],
+    'no rate limit' => [0, 20, 0, 0, false],
+    'a fifth of the rate, rounded down' => [14, 20, 12, 2, true],
+    'at least one message a second' => [3, 20, 2, 1, true],
+    'never the whole rate' => [10, 100, 1, 9, true],
+    'too small a rate to split' => [1, 20, 1, 1, false],
+    'no share reserved' => [14, 0, 14, 14, false],
 ]);
 
 /*
