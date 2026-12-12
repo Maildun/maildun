@@ -12,6 +12,7 @@ use App\Mail\ComposedEmailTest;
 use App\Models\Audience;
 use App\Models\Email;
 use App\Models\EmailAddressHealth;
+use App\Models\EmailAttachment;
 use App\Models\EmailDelivery;
 use App\Models\EmailTemplate;
 use App\Models\Media;
@@ -25,6 +26,7 @@ use App\Models\TeamSender;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('the email list shows the team drafts and the available templates', function () {
@@ -1206,6 +1208,57 @@ test('a campaign cannot be deleted while it is queued or sending', function (Ema
     'sending' => [EmailStatus::Sending],
 ]);
 
+test('a sent campaign can be duplicated as a fresh draft', function () {
+    Storage::fake('local');
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $audience = Audience::factory()->for($team)->create();
+    $segment = Segment::factory()->for($audience)->create();
+    $email = Email::factory()->for($team)->builder()->create([
+        'name' => 'COP31 special edition',
+        'subject' => 'Critical minerals recognised',
+        'preheader' => 'Read the full edition',
+        'audience_id' => $audience->id,
+        'segment_id' => $segment->id,
+        'from_name' => 'Newsroom',
+        'track_opens' => false,
+        'status' => EmailStatus::Sent,
+        'recipient_count' => 124,
+        'sent_at' => now()->subDays(2),
+        'last_tested_at' => now()->subDays(3),
+    ]);
+    $attachment = EmailAttachment::factory()->for($email)->create();
+    Storage::disk('local')->put($attachment->path, 'report');
+
+    $response = $this->actingAs($user)
+        ->post(route('emails.duplicate', [$team, $email]));
+
+    $copy = $team->emails()->whereKeyNot($email->id)->sole();
+
+    $response->assertRedirect(route('emails.edit', [$team, $copy]))
+        ->assertInertiaFlash('toast', ['type' => 'success', 'message' => 'Campaign duplicated as a draft.']);
+
+    expect($copy->name)->toBe('COP31 special edition copy')
+        ->and($copy->subject)->toBe('Critical minerals recognised')
+        ->and($copy->preheader)->toBe('Read the full edition')
+        ->and($copy->audience_id)->toBe($audience->id)
+        ->and($copy->segment_id)->toBe($segment->id)
+        ->and($copy->from_name)->toBe('Newsroom')
+        ->and($copy->track_opens)->toBeFalse()
+        ->and($copy->editor)->toBe($email->editor)
+        ->and($copy->html)->toBe($email->html)
+        ->and($copy->design)->toBe($email->design)
+        ->and($copy->status)->toBe(EmailStatus::Draft)
+        ->and($copy->recipient_count)->toBe(0)
+        ->and($copy->sent_at)->toBeNull()
+        ->and($copy->last_tested_at)->toBeNull();
+
+    $copiedAttachment = $copy->attachments()->sole();
+    expect($copiedAttachment->path)->not->toBe($attachment->path)
+        ->and($copiedAttachment->original_name)->toBe($attachment->original_name);
+    expect(Storage::disk('local')->get($copiedAttachment->path))->toBe('report');
+});
+
 test('a queued campaign opens its report and cannot be edited', function () {
     $user = User::factory()->create();
     $email = Email::factory()->for($user->currentTeam)->create([
@@ -1269,6 +1322,12 @@ test('members can read emails but cannot change or send them', function () {
     $this->actingAs($member)
         ->delete(route('emails.destroy', [$team, $email]))
         ->assertForbidden();
+
+    $this->actingAs($member)
+        ->post(route('emails.duplicate', [$team, $email]))
+        ->assertForbidden();
+
+    expect($team->emails()->count())->toBe(1);
 
     Mail::assertNothingSent();
 });

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\Emails\BuildCampaignInsights;
 use App\Actions\Emails\BuildSendReadiness;
 use App\Actions\Emails\BuildTrackedEmailHtml;
+use App\Actions\Emails\DuplicateEmail;
 use App\Actions\Emails\LintCampaignContent;
 use App\Actions\Emails\QueueCampaignTestEmail;
 use App\Actions\Emails\QueueRemainingRecipients;
@@ -261,6 +262,17 @@ class EmailController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Campaign created.')]);
 
         return to_route('emails.edit', ['current_team' => $currentTeam, 'email' => $email]);
+    }
+
+    public function duplicate(Team $currentTeam, Email $email, DuplicateEmail $duplicateEmail): RedirectResponse
+    {
+        Gate::authorize('create', [Email::class, $currentTeam]);
+
+        $copy = $duplicateEmail->handle($email);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Campaign duplicated as a draft.')]);
+
+        return to_route('emails.edit', ['current_team' => $currentTeam, 'email' => $copy]);
     }
 
     public function edit(

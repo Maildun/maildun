@@ -352,6 +352,8 @@ Route::prefix('{current_team}')
             Route::get('emails/{email}/check-links', EmailLinkCheckController::class)
                 ->middleware('throttle:10,1')
                 ->name('emails.check-links');
+            Route::post('emails/{email}/duplicate', [EmailController::class, 'duplicate'])
+                ->name('emails.duplicate');
             Route::get('emails/{email}/compose-preview', [EmailController::class, 'composePreview'])
                 ->name('emails.compose-preview');
             Route::post('emails/{email}/design-assistant', [DesignAssistantController::class, 'campaign'])

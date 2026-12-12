@@ -1,5 +1,6 @@
 import {
     Add01Icon,
+    Copy01Icon,
     Delete02Icon,
     Edit03Icon,
     MailAtSign02Icon,
@@ -10,7 +11,7 @@ import {
     UserGroupIcon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { Head, Link, usePage, usePoll } from '@inertiajs/react';
+import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
 import { useState } from 'react';
 import { ActiveFilters } from '@/components/active-filters';
 import DeleteEmailModal from '@/components/delete-email-modal';
@@ -58,7 +59,7 @@ import {
 } from '@/lib/email-status';
 import { formatRelativeTime } from '@/lib/format';
 import { index as templatesIndex } from '@/routes/email_templates';
-import { edit, index, show } from '@/routes/emails';
+import { duplicate, edit, index, show } from '@/routes/emails';
 import type {
     EmailEditorMode,
     EmailIndexAudienceOption,
@@ -385,7 +386,7 @@ export default function EmailsIndex({
                                                 : null}
                                         </Badge>
                                     </TableCell>
-                                    <TableCell>
+                                    <TableCell className="w-full max-w-0 min-w-56">
                                         <div className="flex min-w-0 flex-col">
                                             <Link
                                                 href={
@@ -400,12 +401,16 @@ export default function EmailsIndex({
                                                           ])
                                                 }
                                                 prefetch
-                                                className="font-medium underline-offset-4 hover:underline"
+                                                className="truncate font-medium underline-offset-4 hover:underline"
+                                                title={email.name}
                                                 data-test="campaign-name-link"
                                             >
                                                 {email.name}
                                             </Link>
-                                            <span className="text-muted-foreground">
+                                            <span
+                                                className="truncate text-muted-foreground"
+                                                title={email.subject}
+                                            >
                                                 {email.subject}
                                             </span>
                                         </div>
@@ -530,6 +535,28 @@ export default function EmailsIndex({
                                                                 : 'View'
                                                             : 'View report'}
                                                     </DropdownMenuItem>
+                                                    {canManage && (
+                                                        <DropdownMenuItem
+                                                            data-test="duplicate-email-button"
+                                                            onClick={() =>
+                                                                router.post(
+                                                                    duplicate.url(
+                                                                        [
+                                                                            currentTeam.slug,
+                                                                            email.uuid,
+                                                                        ],
+                                                                    ),
+                                                                )
+                                                            }
+                                                        >
+                                                            <HugeiconsIcon
+                                                                icon={
+                                                                    Copy01Icon
+                                                                }
+                                                            />
+                                                            Duplicate as draft
+                                                        </DropdownMenuItem>
+                                                    )}
                                                     {canManage &&
                                                         !isSending(
                                                             email.status,
