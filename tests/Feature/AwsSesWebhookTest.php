@@ -370,7 +370,7 @@ test('a permanent bounce updates the latest attempt and unsubscribes the recipie
         && $event->subscriber->is($subscriber));
 });
 
-test('a transient bounce delays a sent attempt and keeps the recipient subscribed', function () {
+test('a transient bounce delays a sent attempt, is not retried, and keeps the recipient subscribed', function () {
     $topicArn = sesFeedbackTopic();
     $subscriber = Subscriber::factory()->create();
     $delivery = EmailDelivery::factory()->create([
@@ -396,7 +396,7 @@ test('a transient bounce delays a sent attempt and keeps the recipient subscribe
     expect($attempt->fresh()->status)->toBe(EmailDeliveryStatus::Delayed)
         ->and($attempt->fresh()->failure_reason)->toBe('MailboxFull')
         ->and($delivery->fresh()->status)->toBe(EmailDeliveryStatus::Delayed)
-        ->and($delivery->fresh()->isRetryable())->toBeTrue()
+        ->and($delivery->fresh()->isRetryable())->toBeFalse()
         ->and($subscriber->fresh()->status)->toBe(SubscriberStatus::Subscribed);
 });
 

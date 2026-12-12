@@ -8,6 +8,7 @@ use App\Actions\Emails\BuildTrackedEmailHtml;
 use App\Actions\Emails\LintCampaignContent;
 use App\Actions\Emails\QueueCampaignTestEmail;
 use App\Actions\Emails\QueueRemainingRecipients;
+use App\Actions\Emails\RecordEmailAddressHealth;
 use App\Actions\Emails\RenderCampaignContent;
 use App\Actions\Emails\RetryEmailDeliveries;
 use App\Actions\Emails\ScheduleEmailSend;
@@ -939,7 +940,7 @@ class EmailController extends Controller
     private function failureCauses(Email $email): array
     {
         $rows = $email->deliveries()
-            ->whereIn('status', EmailDeliveryStatus::retryable())
+            ->whereIn('status', EmailDeliveryStatus::failedOrDelayed())
             ->toBase()
             ->selectRaw('failure_code, count(*) as deliveries')
             ->groupBy('failure_code')
@@ -1103,6 +1104,12 @@ class EmailController extends Controller
 
         if ($delivery->status === EmailDeliveryStatus::Complained) {
             return __('Spam complaints are never retried.');
+        }
+
+        if ($delivery->status === EmailDeliveryStatus::Delayed) {
+            return __('Temporary bounces are not retried. The address is suppressed after :count in a row.', [
+                'count' => RecordEmailAddressHealth::CONSECUTIVE_SOFT_BOUNCE_LIMIT,
+            ]);
         }
 
         if (! $delivery->status->isRetryable()) {

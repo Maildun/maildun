@@ -138,8 +138,10 @@ export default function EmailShow({
                                 />
                             </div>
                             <p className="text-xs/relaxed text-muted-foreground">
-                                Failed sends can be retried. Permanent bounces
-                                and complaints are left unsubscribed.
+                                Failed sends can be retried. Temporary bounces
+                                are not; repeated ones suppress the address.
+                                Permanent bounces and complaints are left
+                                unsubscribed.
                                 {metrics.delivery_feedback === 'partial' && (
                                     <>
                                         {' '}
