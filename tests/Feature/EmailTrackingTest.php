@@ -110,6 +110,22 @@ test('a click counts as an open when the pixel never loaded', function () {
         ]);
 });
 
+test('the open pixel and click redirect set no session or csrf cookie', function () {
+    $email = Email::factory()->create();
+    $delivery = EmailDelivery::factory()->for($email)->create();
+    $link = $email->links()->create([
+        'url' => 'https://example.com/story',
+        'url_hash' => hash('sha256', 'https://example.com/story'),
+        'position' => 0,
+    ]);
+
+    $open = $this->get(URL::signedRoute('emails.track.open', ['delivery' => $delivery]));
+    $click = $this->get(URL::signedRoute('emails.track.click', ['delivery' => $delivery, 'link' => $link]));
+
+    $open->assertOk()->assertHeaderMissing('Set-Cookie');
+    $click->assertRedirect('https://example.com/story')->assertHeaderMissing('Set-Cookie');
+});
+
 test('unsigned tracking requests are rejected', function () {
     $delivery = EmailDelivery::factory()->create();
 
