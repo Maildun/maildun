@@ -98,6 +98,7 @@ export default function Install({
                         <Button
                             variant="outline"
                             className="mt-4 w-full"
+                            nativeButton={false}
                             render={<Link href={systemTestUrl} />}
                         >
                             Test the full system

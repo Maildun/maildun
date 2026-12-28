@@ -754,6 +754,7 @@ export default function AutomationEdit({
                             size="sm"
                             variant="outline"
                             data-test="automation-activity-link"
+                            nativeButton={false}
                             render={
                                 <Link
                                     href={activity([

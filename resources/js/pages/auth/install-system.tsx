@@ -142,6 +142,7 @@ export default function InstallSystem({
                 <Button
                     variant="ghost"
                     className="w-full"
+                    nativeButton={false}
                     render={<Link href={installUrl} />}
                 >
                     <HugeiconsIcon
