@@ -154,6 +154,7 @@ export function ContactHoverCard({
                     <Button
                         size="sm"
                         className="flex-1"
+                        nativeButton={false}
                         render={<Link href={href} prefetch />}
                         data-test="contact-hover-profile"
                     >

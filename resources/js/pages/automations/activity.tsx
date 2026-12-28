@@ -125,6 +125,7 @@ export default function AutomationActivity({
                     </div>
                     <Button
                         variant="outline"
+                        nativeButton={false}
                         render={
                             <Link
                                 href={edit([currentTeam.slug, automation.uuid])}
