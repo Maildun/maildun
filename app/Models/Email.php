@@ -8,6 +8,7 @@ use App\Enums\EmailStatus;
 use App\Enums\TestSendStatus;
 use Database\Factories\EmailFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -38,6 +39,7 @@ use Illuminate\Support\Str;
  * @property string|null $source
  * @property string|null $plain_text
  * @property string|null $query_string
+ * @property string|null $share_token
  * @property-read EmailTrackingAggregate|null $trackingAggregate
  * @property-read EmailSendRun|null $latestSendRun
  * @property-read Collection<int, EmailTrackingInsightAggregate> $insightAggregates
@@ -94,6 +96,7 @@ use Illuminate\Support\Str;
     'scheduled_at',
     'schedule_error',
 ])]
+#[Hidden(['share_token'])]
 class Email extends Model
 {
     /** @use HasFactory<EmailFactory> */

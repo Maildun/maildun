@@ -526,6 +526,9 @@ class EmailController extends Controller
                 'from_address' => $email->resolvedFromAddress(),
                 'last_test' => $this->lastTestPayload($email),
                 'scheduled_at' => $email->scheduled_at?->toISOString(),
+                'share_url' => $email->share_token === null
+                    ? null
+                    : route('public.web_view.shared', $email->share_token),
             ],
             'sendReadiness' => $sendReadiness->handle($email),
             // Deferred: the SES quota needs an AWS call the page must not wait on.

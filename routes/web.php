@@ -23,6 +23,7 @@ use App\Http\Controllers\EmailAttachmentController;
 use App\Http\Controllers\EmailController;
 use App\Http\Controllers\EmailDeliveryDetailController;
 use App\Http\Controllers\EmailLinkCheckController;
+use App\Http\Controllers\EmailShareLinkController;
 use App\Http\Controllers\EmailTemplateController;
 use App\Http\Controllers\EmailTrackingController;
 use App\Http\Controllers\EmailWebViewController;
@@ -203,6 +204,10 @@ Route::get('view/a/{delivery}', [EmailWebViewController::class, 'automation'])
     ->middleware('inbox-signed')
     ->whereUuid('delivery')
     ->name('public.web_view.automation.show');
+// A campaign's revocable public share link. The token is the secret.
+Route::get('view/c/{email:share_token}', [EmailWebViewController::class, 'shared'])
+    ->middleware('throttle:60,1')
+    ->name('public.web_view.shared');
 
 Route::post('webhooks/aws/ses', AwsSesWebhookController::class)
     ->name('webhooks.aws.ses');
@@ -364,6 +369,10 @@ Route::prefix('{current_team}')
                 ->name('emails.preheader');
             Route::get('emails/{email}/preview-and-send', [EmailController::class, 'previewAndSend'])
                 ->name('emails.preview-and-send');
+            Route::post('emails/{email}/share-link', [EmailShareLinkController::class, 'store'])
+                ->name('emails.share-link.store');
+            Route::delete('emails/{email}/share-link', [EmailShareLinkController::class, 'destroy'])
+                ->name('emails.share-link.destroy');
             Route::post('emails/{email}/attachments', [EmailAttachmentController::class, 'store'])
                 ->name('emails.attachments.store');
             Route::delete('emails/{email}/attachments/{attachment}', [EmailAttachmentController::class, 'destroy'])
