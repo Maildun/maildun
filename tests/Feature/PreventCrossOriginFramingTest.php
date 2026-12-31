@@ -7,7 +7,10 @@ test('application pages may only be framed by the application itself', function 
         ->assertOk()
         ->assertHeader('X-Frame-Options', 'SAMEORIGIN');
 
-    expect($response->headers->all('Content-Security-Policy'))->toBe(["frame-ancestors 'self'"]);
+    expect($response->headers->all('Content-Security-Policy'))->toBe([
+        "base-uri 'self'; object-src 'none'",
+        "frame-ancestors 'self'",
+    ]);
 });
 
 test('the hosted subscribe form can be embedded on other sites', function () {
@@ -16,7 +19,7 @@ test('the hosted subscribe form can be embedded on other sites', function () {
     $this->get(route('public.subscribe_forms.show', ['subscribeForm' => $subscribeForm, 'embed' => 1]))
         ->assertOk()
         ->assertHeaderMissing('X-Frame-Options')
-        ->assertHeaderMissing('Content-Security-Policy');
+        ->assertHeader('Content-Security-Policy', "base-uri 'self'; object-src 'none'");
 });
 
 test('a page that states its own framing policy keeps it', function () {

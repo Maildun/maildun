@@ -1,10 +1,10 @@
 <?php
 
+use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\AuthenticateSession;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\PreserveDesignEmptyStrings;
-use App\Http\Middleware\PreventCrossOriginFraming;
 use App\Http\Middleware\RequireVerifiedEmailForOAuth;
 use App\Http\Middleware\SetTeamUrlDefaults;
 use App\Http\Middleware\ValidateInboxSignature;
@@ -26,6 +26,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Global rather than per group, so the API, OAuth and Horizon responses
+        // carry the headers too.
+        $middleware->append(AddSecurityHeaders::class);
+
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
         $middleware->replace(
@@ -59,9 +63,6 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
             SetTeamUrlDefaults::class,
-            // Clickjacking: only this origin may frame a page, except the
-            // hosted subscribe form, which customers embed on their sites.
-            PreventCrossOriginFraming::class,
         ]);
 
         $middleware->alias([
