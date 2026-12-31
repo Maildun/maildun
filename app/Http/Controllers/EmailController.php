@@ -864,6 +864,11 @@ class EmailController extends Controller
                 'recipient_count' => $email->recipient_count,
                 'send_started_at' => $email->send_started_at?->toISOString(),
                 'sent_at' => $email->sent_at?->toISOString(),
+                // A link made on the draft outlives the send, so the people
+                // who may manage it can still see and disable it here.
+                'share_url' => $email->share_token !== null && Gate::allows('update', $email)
+                    ? route('public.web_view.shared', $email->share_token)
+                    : null,
             ],
             'metrics' => [
                 'processed' => $processedCount,

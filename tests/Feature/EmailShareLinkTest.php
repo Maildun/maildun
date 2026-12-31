@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\EmailStatus;
 use App\Enums\TeamRole;
 use App\Models\Audience;
 use App\Models\Email;
@@ -98,4 +99,46 @@ test('a duplicated campaign starts without a public link', function () {
     $this->actingAs($user)->post(route('emails.duplicate', [$user->currentTeam, $email]))->assertRedirect();
 
     expect(Email::query()->whereKeyNot($email->id)->sole()->share_token)->toBeNull();
+});
+
+test('the public link of a sent campaign can be seen and disabled from its report', function (string $page) {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $email = Email::factory()->for($team)->create([
+        'share_token' => 'sent-token',
+        'status' => EmailStatus::Sent,
+        'sent_at' => now(),
+    ]);
+    $report = route($page, [$team, $email]);
+
+    $this->actingAs($user)
+        ->get($report)
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('campaign.share_url', route('public.web_view.shared', 'sent-token')));
+
+    $this->actingAs($user)
+        ->from($report)
+        ->delete(route('emails.share-link.destroy', [$team, $email]))
+        ->assertRedirect($report);
+
+    $this->get($report)->assertInertia(fn (Assert $page) => $page->where('campaign.share_url', null));
+    $this->get(route('public.web_view.shared', 'sent-token'))->assertNotFound();
+})->with(['emails.show', 'emails.recipients', 'emails.links', 'emails.preview']);
+
+test('the report hides the public link from members who cannot manage the campaign', function () {
+    $owner = User::factory()->create();
+    $member = User::factory()->create();
+    $team = Team::factory()->create();
+    $team->members()->attach($owner, ['role' => TeamRole::Owner->value]);
+    $team->members()->attach($member, ['role' => TeamRole::Member->value]);
+    assignViewerRole($team, $member);
+    $email = Email::factory()->for($team)->create([
+        'share_token' => 'sent-token',
+        'status' => EmailStatus::Sent,
+        'sent_at' => now(),
+    ]);
+
+    $this->actingAs($member)
+        ->get(route('emails.show', [$team, $email]))
+        ->assertInertia(fn (Assert $page) => $page->where('campaign.share_url', null));
 });
