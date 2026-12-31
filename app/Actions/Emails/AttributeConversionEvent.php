@@ -4,8 +4,11 @@ namespace App\Actions\Emails;
 
 use App\Enums\ConversionAttributionType;
 use App\Enums\EmailDeliveryStatus;
+use App\Enums\EmailTrackingClassification;
+use App\Enums\EmailTrackingEventType;
 use App\Models\CampaignSeries;
 use App\Models\EmailDelivery;
+use App\Models\EmailTrackingEvent;
 use App\Models\Team;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -19,6 +22,13 @@ use Illuminate\Support\Collection;
  * delivery credits its series as assisted, never a campaign. Opens never give
  * credit. A touch is eligible when its delivery was sent no later than the
  * conversion and no earlier than its series' attribution window before it.
+ *
+ * Clicks are read from the email_tracking_events inbox, not the delivery's
+ * first and last click. The click request writes that row before it
+ * redirects, so a click still waiting in the tracking queue counts, and only
+ * clicks classified as human earn credit: security scanners, privacy proxies,
+ * and unrecognized clients do not. Clicks older than the tracking retention
+ * period have been pruned and no longer count.
  */
 class AttributeConversionEvent
 {
@@ -110,8 +120,6 @@ class AttributeConversionEvent
                 'email_deliveries.email_id',
                 'email_deliveries.subscriber_id',
                 'email_deliveries.sent_at',
-                'email_deliveries.first_clicked_at',
-                'email_deliveries.last_clicked_at',
                 'emails.campaign_series_id',
             ])
             ->where('emails.team_id', $team->id)
@@ -132,35 +140,34 @@ class AttributeConversionEvent
     }
 
     /**
-     * The latest click at or before the conversion. A delivery keeps its first
-     * and last click, so when the last one came after the conversion the first
-     * one is the latest click known to precede it.
+     * The latest human click at or before the conversion on any of the
+     * eligible deliveries.
      *
      * @param  Collection<int, EmailDelivery>  $deliveries
      * @return array{delivery: EmailDelivery, at: CarbonImmutable}|null
      */
     private function latestClick(Collection $deliveries, CarbonImmutable $occurredAt): ?array
     {
-        $latest = null;
-
-        foreach ($deliveries as $delivery) {
-            $clickedAt = collect([$delivery->last_clicked_at, $delivery->first_clicked_at])
-                ->first(fn (?CarbonInterface $at): bool => $at instanceof CarbonInterface && $at->lessThanOrEqualTo($occurredAt));
-
-            if (! $clickedAt instanceof CarbonInterface) {
-                continue;
-            }
-
-            $isLater = $latest === null
-                || $clickedAt->greaterThan($latest['at'])
-                || ($clickedAt->equalTo($latest['at']) && $delivery->id > $latest['delivery']->id);
-
-            if ($isLater) {
-                $latest = ['delivery' => $delivery, 'at' => CarbonImmutable::instance($clickedAt)];
-            }
+        if ($deliveries->isEmpty()) {
+            return null;
         }
 
-        return $latest;
+        $click = EmailTrackingEvent::query()
+            ->whereIn('email_delivery_id', $deliveries->pluck('id')->all())
+            ->where('type', EmailTrackingEventType::Click)
+            ->where('classification', EmailTrackingClassification::Human)
+            ->where('occurred_at', '<=', $occurredAt)
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->first(['id', 'email_delivery_id', 'occurred_at']);
+
+        $delivery = $click === null ? null : $deliveries->firstWhere('id', $click->email_delivery_id);
+
+        if (! $delivery instanceof EmailDelivery) {
+            return null;
+        }
+
+        return ['delivery' => $delivery, 'at' => CarbonImmutable::instance($click->occurred_at)];
     }
 
     /**

@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Enums\EmailTrackingClassification;
 use App\Enums\EmailTrackingEventType;
 use App\Models\EmailDelivery;
+use App\Models\EmailLink;
 use App\Models\EmailTrackingEvent;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -48,5 +49,30 @@ class EmailTrackingEventFactory extends Factory
             'geolocation_source' => null,
             'geolocated_at' => null,
         ];
+    }
+
+    /**
+     * A click on a link of the delivery's campaign.
+     */
+    public function clickOn(EmailDelivery $delivery): static
+    {
+        return $this->state(fn (): array => [
+            'email_delivery_id' => $delivery->id,
+            'email_link_id' => EmailLink::factory()->state(['email_id' => $delivery->email_id]),
+            'type' => EmailTrackingEventType::Click,
+        ]);
+    }
+
+    /**
+     * Traffic the classifier put in the given class.
+     */
+    public function classifiedAs(EmailTrackingClassification $classification): static
+    {
+        return $this->state(fn (): array => [
+            'classification' => $classification,
+            'classification_reason' => 'factory_state',
+            'is_bot' => $classification === EmailTrackingClassification::Bot,
+            'is_proxy' => $classification === EmailTrackingClassification::PrivacyProxy,
+        ]);
     }
 }

@@ -227,7 +227,7 @@ A new event returns `201 Created`:
 A series takes part when its conversion event is set to the event's `event` key in the series settings. When the request names a `campaign_series`, only that series takes part, whatever its conversion event. Maildun decides the attribution once, when the event arrives, and stores it. Later changes to campaigns or series settings do not move it.
 
 1. Only campaigns sent to the person no later than the conversion, and within the series' attribution window before it (30 days unless the series sets another), are eligible. The window boundary is inclusive.
-2. **`click`**: the latest tracked link click before the conversion, across every eligible series, credits that campaign and its series. Opens never earn credit.
+2. **`click`**: the latest tracked link click before the conversion, across every eligible series, credits that campaign and its series. Only clicks from a recognized browser or mail client count: clicks by security scanners such as Safe Links or Mimecast, privacy proxies, and unrecognized clients do not. A click counts as soon as it happens, even if the campaign report has not caught up with it yet. Clicks are kept for 90 days by default, so an older click no longer counts. Opens never earn credit.
 3. **`assisted`**: without a click, the latest eligible delivery credits its series. The response names that delivery and its campaign for audit, but the campaign gets no credit.
 4. **`explicit`**: when `campaign_series` was sent and that series has no eligible touch, the event is credited to that series without a campaign.
 5. **`unattributed`**: otherwise the event is stored for audit and appears in no report.
@@ -248,7 +248,7 @@ Accept: application/json
 Content-Type: application/json
 ```
 
-The subscriber must already exist in the automation's team. Include `audience` when the email belongs to more than one audience in that team. The optional `data` object is available to later automation steps.
+The subscriber must already exist in the automation's team. Include `audience` when the email belongs to more than one audience in that team. When the automation's trigger is limited to one audience, only subscribers of that audience can start it. The optional `data` object is available to later automation steps. It holds up to 50 keys, whose values are text of up to 1,000 characters, numbers, or booleans.
 
 ```json
 {

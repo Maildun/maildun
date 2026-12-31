@@ -4,15 +4,41 @@ use App\Enums\CampaignSeriesGoal;
 use App\Enums\EmailDeliveryStatus;
 use App\Enums\EmailProvider;
 use App\Enums\EmailStatus;
+use App\Enums\EmailTrackingClassification;
+use App\Enums\EmailTrackingEventType;
 use App\Enums\TeamRole;
+use App\Jobs\ProcessEmailTrackingEvent;
 use App\Models\Audience;
 use App\Models\CampaignSeries;
 use App\Models\Email;
 use App\Models\EmailConversionEvent;
 use App\Models\EmailDelivery;
+use App\Models\EmailTrackingEvent;
 use App\Models\Team;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
+
+/**
+ * Capture an open or click on the delivery and project it the way the
+ * tracking queue does, so the delivery counters and the traffic
+ * classification insights both reflect it.
+ */
+function trackSeriesActivity(
+    EmailDelivery $delivery,
+    EmailTrackingEventType $type,
+    EmailTrackingClassification $classification = EmailTrackingClassification::Human,
+): void {
+    $event = EmailTrackingEvent::factory()
+        ->when(
+            $type === EmailTrackingEventType::Click,
+            fn ($factory) => $factory->clickOn($delivery),
+            fn ($factory) => $factory->state(['email_delivery_id' => $delivery->id]),
+        )
+        ->classifiedAs($classification)
+        ->create(['occurred_at' => now()]);
+
+    ProcessEmailTrackingEvent::dispatchSync($event->id);
+}
 
 test('the campaign series list only shows series from the current team', function () {
     $user = User::factory()->create();
@@ -474,11 +500,11 @@ test('the series report totals conversions, value, target progress and the conve
         'email_address' => 'ALICE@example.com',
         'sent_at' => now()->subDay(),
     ]);
-    EmailDelivery::factory()->for($secondCampaign)->create([
+    $carol = EmailDelivery::factory()->for($secondCampaign)->create([
         'email_address' => 'carol@example.com',
         'sent_at' => now()->subDay(),
-        'first_clicked_at' => now()->subDay(),
     ]);
+    trackSeriesActivity($carol, EmailTrackingEventType::Click);
     EmailConversionEvent::factory()->clickedFrom($aliceClick)->worth(250000, 'USD')->create();
     EmailConversionEvent::factory()->clickedFrom($aliceClick)->worth(10000, 'EUR')->create();
     EmailConversionEvent::factory()->assistedBy($campaignSeries)->worth(5000, 'USD')->create(['email' => 'bob@example.com']);
@@ -581,18 +607,16 @@ test('viewers can drill into the people of a follow-up group', function (string 
         'sent_at' => now()->subDay(),
         'first_clicked_at' => now()->subDay(),
     ]);
-    EmailDelivery::factory()->for($campaign)->create([
+    $clicked = EmailDelivery::factory()->for($campaign)->create([
         'email_address' => 'Clicked@Example.com',
         'sent_at' => now()->subDay(),
-        'first_opened_at' => now()->subDay(),
-        'first_clicked_at' => now()->subDay(),
-        'last_clicked_at' => now()->subDay(),
     ]);
-    EmailDelivery::factory()->for($campaign)->create([
+    trackSeriesActivity($clicked, EmailTrackingEventType::Click);
+    $opened = EmailDelivery::factory()->for($campaign)->create([
         'email_address' => 'opened@example.com',
         'sent_at' => now()->subDay(),
-        'first_opened_at' => now()->subDay(),
     ]);
+    trackSeriesActivity($opened, EmailTrackingEventType::Open);
     EmailDelivery::factory()->for($campaign)->create([
         'email_address' => 'quiet@example.com',
         'sent_at' => now()->subDay(),
@@ -615,6 +639,48 @@ test('viewers can drill into the people of a follow-up group', function (string 
     'opened but did not click' => ['opened_not_clicked', 'opened@example.com', 0],
     'not engaged' => ['not_engaged', 'quiet@example.com', 0],
 ]);
+
+test('follow-up groups ignore engagement that came only from automated traffic', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $campaignSeries = CampaignSeries::factory()->for($team)->tracksConversions()->create();
+    $campaign = Email::factory()->for($team)->for($campaignSeries, 'campaignSeries')->create([
+        'status' => EmailStatus::Sent,
+        'recipient_count' => 4,
+        'sent_at' => now()->subDay(),
+    ]);
+    $deliveries = EmailDelivery::factory()->for($campaign)->count(4)->sequence(
+        ['email_address' => 'scanned@example.com'],
+        ['email_address' => 'human@example.com'],
+        ['email_address' => 'unknown-client@example.com'],
+        ['email_address' => 'proxied@example.com'],
+    )->create(['sent_at' => now()->subDay()]);
+    trackSeriesActivity($deliveries[0], EmailTrackingEventType::Click, EmailTrackingClassification::Bot);
+    trackSeriesActivity($deliveries[1], EmailTrackingEventType::Click, EmailTrackingClassification::Bot);
+    trackSeriesActivity($deliveries[1], EmailTrackingEventType::Click);
+    trackSeriesActivity($deliveries[2], EmailTrackingEventType::Click, EmailTrackingClassification::Unknown);
+    trackSeriesActivity($deliveries[3], EmailTrackingEventType::Open, EmailTrackingClassification::PrivacyProxy);
+
+    $this->actingAs($user)
+        ->get(route('campaign_series.show', [$team, $campaignSeries, 'contacts' => 'not_engaged']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('report.summary.contact_groups', [
+                'converted' => 0,
+                'clicked_not_converted' => 1,
+                'opened_not_clicked' => 2,
+                'not_engaged' => 1,
+            ])
+            ->where('contactGroup.contacts.0.email', 'scanned@example.com')
+            ->has('contactGroup.contacts', 1));
+
+    $this->actingAs($user)
+        ->get(route('campaign_series.show', [$team, $campaignSeries, 'contacts' => 'clicked_not_converted']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('contactGroup.contacts.0.email', 'human@example.com')
+            ->has('contactGroup.contacts', 1));
+});
 
 test('a campaign cannot be removed through a series it does not belong to', function () {
     $user = User::factory()->create();
