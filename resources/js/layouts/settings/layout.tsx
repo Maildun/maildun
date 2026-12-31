@@ -7,6 +7,7 @@ import {
     MailEdit02Icon,
     MailSend02Icon,
     NewOfficeIcon,
+    PlugSocketIcon,
     Search01Icon,
     ShieldCheckIcon,
     SunMoon as SunMoonIcon,
@@ -41,6 +42,7 @@ import { useCurrentUrl } from '@/hooks/use-current-url';
 import { toUrl } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import { edit as editAppearance } from '@/routes/appearance';
+import { index as connectedApps } from '@/routes/connected-apps';
 import { edit } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
 import { show as showSystemCheck } from '@/routes/system-check';
@@ -78,6 +80,11 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                         title: 'Password & security',
                         href: editSecurity(),
                         icon: LockPasswordIcon,
+                    },
+                    {
+                        title: 'Connected apps',
+                        href: connectedApps(),
+                        icon: PlugSocketIcon,
                     },
                     {
                         title: 'Appearance',

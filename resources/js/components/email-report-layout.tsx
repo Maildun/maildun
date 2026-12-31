@@ -26,6 +26,7 @@ import {
 } from 'react';
 import type { ReactNode } from 'react';
 import { MetricCard } from '@/components/metric-card';
+import ShareCampaignPopover from '@/components/share-campaign-popover';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -91,6 +92,8 @@ export type CampaignReportCampaign = {
     recipient_count: number;
     send_started_at: string | null;
     sent_at: string | null;
+    /** Public view link, or null while sharing is off or the viewer may not manage it. */
+    share_url: string | null;
 };
 
 export type CampaignReportMetrics = {
@@ -344,6 +347,13 @@ export function EmailReportLayout({
                                   ? `Started ${formatRelativeTime(campaign.send_started_at)}`
                                   : 'Preparing delivery'}
                         </p>
+                        {canManage && campaign.share_url && (
+                            <ShareCampaignPopover
+                                teamSlug={currentTeam.slug}
+                                campaignUuid={campaign.uuid}
+                                shareUrl={campaign.share_url}
+                            />
+                        )}
                         {canManage && isActive && (
                             <Button
                                 type="button"

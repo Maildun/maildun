@@ -303,3 +303,49 @@ test('stores delivery HTML rendered from a supplied block design', function () {
     expect($campaign->refresh()->html)->toContain('Updated through MCP.')
         ->and($campaign->design['blocks']['block-1']['props']['markdown'])->toBe('Updated through MCP.');
 });
+
+test('refuses raw HTML without a design for a block editor email', function () {
+    $team = Team::factory()->create(['slug' => 'raw-html-blocks', 'email_editor' => EmailEditor::Builder]);
+    $email = Email::factory()->builder()->for($team)->create();
+    $html = $email->html;
+
+    MaildunServer::tool(CreateCampaignTool::class, [
+        'workspace' => $team->slug,
+        'name' => 'Raw markup',
+        'html' => '<p>Raw markup</p>',
+    ])->assertHasErrors(['renders html from design']);
+
+    MaildunServer::tool(UpdateCampaignTool::class, [
+        'workspace' => $team->slug,
+        'uuid' => $email->uuid,
+        'html' => '<p>Raw markup</p>',
+    ])->assertHasErrors(['renders html from design']);
+
+    expect(Email::query()->whereBelongsTo($team)->where('name', 'Raw markup')->exists())->toBeFalse()
+        ->and($email->refresh()->html)->toBe($html);
+});
+
+test('updates follow the editor the email was composed in, not the workspace setting', function () {
+    $team = Team::factory()->create(['slug' => 'raw-html-blocks-switched', 'email_editor' => EmailEditor::Builder]);
+    $block = Email::factory()->builder()->for($team)->create();
+    $html = Email::factory()->for($team)->create(['editor' => EmailEditor::Html]);
+
+    MaildunServer::tool(UpdateCampaignTool::class, [
+        'workspace' => $team->slug,
+        'uuid' => $html->uuid,
+        'html' => '<p>Hand written</p>',
+    ])->assertOk();
+
+    $team->update(['email_editor' => EmailEditor::Html]);
+
+    MaildunServer::tool(UpdateCampaignTool::class, [
+        'workspace' => $team->slug,
+        'uuid' => $block->uuid,
+        'design' => EmailTemplate::builderDesign([
+            'block-1' => ['type' => 'text', 'props' => ['markdown' => 'Rendered from the design.']],
+        ]),
+    ])->assertOk();
+
+    expect($html->refresh()->html)->toBe('<p>Hand written</p>')
+        ->and($block->refresh()->html)->toContain('Rendered from the design.');
+});

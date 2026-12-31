@@ -7,6 +7,8 @@ use App\Enums\ConversionAttributionType;
 use App\Enums\EmailDeliveryStatus;
 use App\Enums\EmailProvider;
 use App\Enums\EmailStatus;
+use App\Enums\EmailTrackingClassification;
+use App\Enums\EmailTrackingInsightDimension;
 use App\Models\CampaignSeries;
 use App\Models\Email;
 use App\Models\EmailConversionEvent;
@@ -522,22 +524,67 @@ class BuildCampaignSeriesReport
      * One row per person who was sent a campaign of the series, keyed by the
      * lowercased address so the same person in two audiences counts once.
      *
+     * Engagement comes from the per-delivery traffic classification, not the
+     * delivery's own counters, so link scanners do not make anyone look
+     * engaged. A person has clicked only with a click classified as human,
+     * and has opened with any open or click that was not automated: privacy
+     * proxies and unrecognized clients still count as an open. The insights
+     * keep only first times, so the last click time is the delivery's own, for
+     * deliveries with a human click.
+     *
      * @param  list<int>  $campaignIds
      */
     private function recipientsQuery(array $campaignIds): QueryBuilder
     {
         return DB::table('email_deliveries')
-            ->whereIn('email_id', $campaignIds)
-            ->whereNotNull('sent_at')
-            ->selectRaw('LOWER(email_address) AS normalized_email')
-            ->selectRaw('MAX(first_name) AS first_name')
-            ->selectRaw('MAX(last_name) AS last_name')
-            ->selectRaw('MAX(CASE WHEN first_clicked_at IS NOT NULL THEN 1 ELSE 0 END) AS has_clicked')
-            ->selectRaw('MAX(CASE WHEN first_opened_at IS NOT NULL THEN 1 ELSE 0 END) AS has_opened')
-            ->selectRaw('MAX(last_clicked_at) AS last_clicked_at')
-            ->selectRaw('MAX(last_opened_at) AS last_opened_at')
-            ->selectRaw('MAX(sent_at) AS last_sent_at')
-            ->groupByRaw('LOWER(email_address)');
+            ->leftJoinSub(
+                $this->deliveryActivityQuery($campaignIds),
+                'activity',
+                'activity.email_delivery_id',
+                '=',
+                'email_deliveries.id',
+            )
+            ->whereIn('email_deliveries.email_id', $campaignIds)
+            ->whereNotNull('email_deliveries.sent_at')
+            ->selectRaw('LOWER(email_deliveries.email_address) AS normalized_email')
+            ->selectRaw('MAX(email_deliveries.first_name) AS first_name')
+            ->selectRaw('MAX(email_deliveries.last_name) AS last_name')
+            ->selectRaw('MAX(CASE WHEN activity.human_clicked_at IS NOT NULL THEN 1 ELSE 0 END) AS has_clicked')
+            ->selectRaw('MAX(COALESCE(activity.has_unautomated_activity, 0)) AS has_opened')
+            ->selectRaw('MAX(CASE WHEN activity.human_clicked_at IS NOT NULL THEN email_deliveries.last_clicked_at END) AS last_clicked_at')
+            ->selectRaw('MAX(email_deliveries.last_opened_at) AS last_opened_at')
+            ->selectRaw('MAX(email_deliveries.sent_at) AS last_sent_at')
+            ->groupByRaw('LOWER(email_deliveries.email_address)');
+    }
+
+    /**
+     * Per delivery, the first human click and whether any open or click came
+     * from traffic other than automation. Read from the classification
+     * insights, which outlive the pruned raw tracking events.
+     *
+     * @param  list<int>  $campaignIds
+     */
+    private function deliveryActivityQuery(array $campaignIds): QueryBuilder
+    {
+        return DB::table('email_tracking_insight_uniques')
+            ->join(
+                'email_tracking_insight_aggregates',
+                'email_tracking_insight_aggregates.id',
+                '=',
+                'email_tracking_insight_uniques.email_tracking_insight_aggregate_id',
+            )
+            ->whereIn('email_tracking_insight_aggregates.email_id', $campaignIds)
+            ->where('email_tracking_insight_aggregates.dimension', EmailTrackingInsightDimension::Classification->value)
+            ->select('email_tracking_insight_uniques.email_delivery_id')
+            ->selectRaw(
+                'MAX(CASE WHEN email_tracking_insight_aggregates.classification = ? THEN email_tracking_insight_uniques.first_clicked_at END) AS human_clicked_at',
+                [EmailTrackingClassification::Human->value],
+            )
+            ->selectRaw(
+                'MAX(CASE WHEN email_tracking_insight_aggregates.classification <> ? AND (email_tracking_insight_uniques.first_opened_at IS NOT NULL OR email_tracking_insight_uniques.first_clicked_at IS NOT NULL) THEN 1 ELSE 0 END) AS has_unautomated_activity',
+                [EmailTrackingClassification::Bot->value],
+            )
+            ->groupBy('email_tracking_insight_uniques.email_delivery_id');
     }
 
     private function convertedEmailsQuery(CampaignSeries $campaignSeries): QueryBuilder

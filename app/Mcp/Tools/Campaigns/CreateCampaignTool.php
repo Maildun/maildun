@@ -66,6 +66,7 @@ class CreateCampaignTool extends Tool
         $attributes = $this->context->blankStringsToNull($validated, [
             'subject', 'preheader', 'from_name', 'from_address', 'reply_to', 'html', 'source', 'plain_text', 'query_string',
         ]);
+        $this->context->ensureHtmlFollowsDesign($team->email_editor, $attributes);
 
         unset($attributes['audience_uuid'], $attributes['segment_uuid']);
 
@@ -116,7 +117,7 @@ class CreateCampaignTool extends Tool
             'from_name' => $schema->string()->description('Sender name.')->max(255),
             'from_address' => $schema->string()->description('Authorized sender email.')->format('email')->max(255),
             'reply_to' => $schema->string()->description('Reply-to email.')->format('email')->max(255),
-            'html' => $schema->string()->description('Rendered HTML email content.')->max(2000000),
+            'html' => $schema->string()->description('Email HTML. Block-editor workspaces render it from design, so send design there instead.')->max(2000000),
             'source' => $schema->string()->description('Editable Markdown or plain-text source for source-based workspace editors; optional while drafting.')->max(2000000),
             'plain_text' => $schema->string()->description('Optional plain-text content.')->max(2000000),
             'query_string' => $schema->string()->description('Tracking query string without a leading question mark.')->max(2048),

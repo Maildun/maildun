@@ -526,6 +526,9 @@ class EmailController extends Controller
                 'from_address' => $email->resolvedFromAddress(),
                 'last_test' => $this->lastTestPayload($email),
                 'scheduled_at' => $email->scheduled_at?->toISOString(),
+                'share_url' => $email->share_token === null
+                    ? null
+                    : route('public.web_view.shared', $email->share_token),
             ],
             'sendReadiness' => $sendReadiness->handle($email),
             // Deferred: the SES quota needs an AWS call the page must not wait on.
@@ -861,6 +864,11 @@ class EmailController extends Controller
                 'recipient_count' => $email->recipient_count,
                 'send_started_at' => $email->send_started_at?->toISOString(),
                 'sent_at' => $email->sent_at?->toISOString(),
+                // A link made on the draft outlives the send, so the people
+                // who may manage it can still see and disable it here.
+                'share_url' => $email->share_token !== null && Gate::allows('update', $email)
+                    ? route('public.web_view.shared', $email->share_token)
+                    : null,
             ],
             'metrics' => [
                 'processed' => $processedCount,

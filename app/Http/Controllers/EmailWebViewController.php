@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Actions\Automations\BuildAutomationMergeData;
 use App\Actions\Emails\BuildTrackedEmailHtml;
+use App\Actions\Emails\RenderCampaignContent;
 use App\Actions\Transactional\RenderTransactionalContent;
 use App\Models\AutomationEmailDelivery;
+use App\Models\Email;
 use App\Models\EmailDelivery;
 use App\Models\TransactionalEmailDelivery;
 use Illuminate\Http\Response;
@@ -54,6 +56,26 @@ class EmailWebViewController extends Controller
         $delivery->loadMissing(['email' => fn ($query) => $query->withTrashed()]);
 
         return $this->page($trackedHtml->build($delivery));
+    }
+
+    /**
+     * The public share link of a campaign. It renders the current content with
+     * sample merge data, so no subscriber's details reach whoever holds the link.
+     */
+    public function shared(
+        Email $email,
+        BuildTrackedEmailHtml $trackedHtml,
+        RenderCampaignContent $renderer,
+    ): Response {
+        // A deleted workspace keeps its rows until it is purged.
+        abort_unless($email->team()->exists(), 404);
+
+        $mergeData = $renderer->testData('subscriber@example.com', now());
+
+        return $this->page($trackedHtml->prepareTestHtml(
+            $email,
+            $renderer->html($email->html ?? '', $mergeData),
+        ));
     }
 
     /**

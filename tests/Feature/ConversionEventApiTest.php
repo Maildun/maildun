@@ -3,16 +3,21 @@
 use App\Enums\ConversionAttributionType;
 use App\Enums\EmailDeliveryStatus;
 use App\Enums\EmailStatus;
+use App\Enums\EmailTrackingClassification;
 use App\Models\Audience;
 use App\Models\CampaignSeries;
 use App\Models\Email;
 use App\Models\EmailConversionEvent;
 use App\Models\EmailDelivery;
+use App\Models\EmailTrackingEvent;
 use App\Models\Subscriber;
 use App\Models\Team;
 use App\Models\TeamApiKey;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -38,6 +43,21 @@ function conversionSeriesDelivery(CampaignSeries $campaignSeries, array $attribu
 }
 
 /**
+ * A click on the delivery as the tracking endpoint captures it, before the
+ * queued projection has updated the delivery.
+ */
+function conversionClick(
+    EmailDelivery $delivery,
+    CarbonInterface $at,
+    EmailTrackingClassification $classification = EmailTrackingClassification::Human,
+): EmailTrackingEvent {
+    return EmailTrackingEvent::factory()
+        ->clickOn($delivery)
+        ->classifiedAs($classification)
+        ->create(['occurred_at' => $at]);
+}
+
+/**
  * @return array<string, mixed>
  */
 function conversionPayload(array $overrides = []): array
@@ -56,17 +76,13 @@ test('a conversion is credited to the campaign of the latest click across eligib
     $team = Team::factory()->create();
     $firstSeries = CampaignSeries::factory()->for($team)->tracksConversions()->create();
     $secondSeries = CampaignSeries::factory()->for($team)->tracksConversions()->create();
-    conversionSeriesDelivery($firstSeries, [
+    $earlierClick = conversionSeriesDelivery($firstSeries, [
         'email_address' => 'Lead@Example.com',
         'sent_at' => now()->subDays(6),
-        'first_clicked_at' => now()->subDays(5),
-        'last_clicked_at' => now()->subDays(5),
     ]);
-    $latestClick = conversionSeriesDelivery($secondSeries, [
-        'sent_at' => now()->subDays(3),
-        'first_clicked_at' => now()->subDays(2),
-        'last_clicked_at' => now()->subDays(2),
-    ]);
+    conversionClick($earlierClick, now()->subDays(5));
+    $latestClick = conversionSeriesDelivery($secondSeries, ['sent_at' => now()->subDays(3)]);
+    conversionClick($latestClick, now()->subDays(2));
     conversionSeriesDelivery($firstSeries, ['sent_at' => now()->subDay()]);
     $issued = TeamApiKey::issue($team, 'Production');
 
@@ -100,16 +116,11 @@ test('a click after the conversion does not earn credit but an earlier click on 
     $this->freezeSecond();
     $team = Team::factory()->create();
     $campaignSeries = CampaignSeries::factory()->for($team)->tracksConversions()->create();
-    $earlierClick = conversionSeriesDelivery($campaignSeries, [
-        'sent_at' => now()->subDays(4),
-        'first_clicked_at' => now()->subDays(3),
-        'last_clicked_at' => now()->addHour(),
-    ]);
-    conversionSeriesDelivery($campaignSeries, [
-        'sent_at' => now()->subDays(2),
-        'first_clicked_at' => now()->addMinutes(30),
-        'last_clicked_at' => now()->addMinutes(30),
-    ]);
+    $earlierClick = conversionSeriesDelivery($campaignSeries, ['sent_at' => now()->subDays(4)]);
+    conversionClick($earlierClick, now()->subDays(3));
+    conversionClick($earlierClick, now()->addHour());
+    $laterClick = conversionSeriesDelivery($campaignSeries, ['sent_at' => now()->subDays(2)]);
+    conversionClick($laterClick, now()->addMinutes(30));
     $issued = TeamApiKey::issue($team, 'Production');
 
     $this->withToken($issued['token'])
@@ -137,6 +148,79 @@ test('a recent delivery without a click credits the series as assisted only', fu
         ->assertJsonPath('data.attribution.type', 'assisted')
         ->assertJsonPath('data.attribution.campaign_series', $campaignSeries->uuid)
         ->assertJsonPath('data.attribution.delivery', $latestDelivery->uuid);
+});
+
+test('only human clicks earn conversion credit', function (EmailTrackingClassification $classification) {
+    $this->freezeSecond();
+    $team = Team::factory()->create();
+    $campaignSeries = CampaignSeries::factory()->for($team)->tracksConversions()->create();
+    $humanClick = conversionSeriesDelivery($campaignSeries, ['sent_at' => now()->subDays(3)]);
+    conversionClick($humanClick, now()->subDays(2));
+    $scannedDelivery = conversionSeriesDelivery($campaignSeries, [
+        'sent_at' => now()->subDay(),
+        'clicks_count' => 1,
+        'first_clicked_at' => now()->subDay(),
+        'last_clicked_at' => now()->subDay(),
+    ]);
+    conversionClick($scannedDelivery, now()->subDay(), $classification);
+    $issued = TeamApiKey::issue($team, 'Production');
+
+    $this->withToken($issued['token'])
+        ->postJson(route('api.v1.conversions.store'), conversionPayload())
+        ->assertCreated()
+        ->assertJsonPath('data.attribution.type', 'click')
+        ->assertJsonPath('data.attribution.campaign', $humanClick->email->uuid)
+        ->assertJsonPath('data.attribution.touched_at', now()->subDays(2)->toISOString());
+})->with([
+    'security scanner' => [EmailTrackingClassification::Bot],
+    'privacy proxy' => [EmailTrackingClassification::PrivacyProxy],
+    'unrecognized client' => [EmailTrackingClassification::Unknown],
+]);
+
+test('a delivery with only automated clicks credits its series as assisted', function () {
+    $this->freezeSecond();
+    $team = Team::factory()->create();
+    $campaignSeries = CampaignSeries::factory()->for($team)->tracksConversions()->create();
+    $scannedDelivery = conversionSeriesDelivery($campaignSeries, [
+        'clicks_count' => 1,
+        'first_clicked_at' => now()->subDay(),
+        'last_clicked_at' => now()->subDay(),
+    ]);
+    conversionClick($scannedDelivery, now()->subDay(), EmailTrackingClassification::Bot);
+    $issued = TeamApiKey::issue($team, 'Production');
+
+    $this->withToken($issued['token'])
+        ->postJson(route('api.v1.conversions.store'), conversionPayload())
+        ->assertCreated()
+        ->assertJsonPath('data.attribution.type', 'assisted')
+        ->assertJsonPath('data.attribution.campaign_series', $campaignSeries->uuid);
+});
+
+test('a click still waiting in the tracking queue earns credit', function () {
+    Queue::fake();
+    $this->freezeSecond();
+    $team = Team::factory()->create();
+    $campaignSeries = CampaignSeries::factory()->for($team)->tracksConversions()->create();
+    $delivery = conversionSeriesDelivery($campaignSeries);
+    $link = $delivery->email->links()->create([
+        'url' => 'https://example.com/book-a-demo',
+        'url_hash' => hash('sha256', 'https://example.com/book-a-demo'),
+        'position' => 0,
+    ]);
+    $issued = TeamApiKey::issue($team, 'Production');
+
+    $this->withHeader('User-Agent', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36')
+        ->get(URL::signedRoute('emails.track.click', ['delivery' => $delivery, 'link' => $link]))
+        ->assertRedirect('https://example.com/book-a-demo');
+
+    expect($delivery->fresh()->last_clicked_at)->toBeNull();
+
+    $this->withToken($issued['token'])
+        ->postJson(route('api.v1.conversions.store'), conversionPayload())
+        ->assertCreated()
+        ->assertJsonPath('data.attribution.type', 'click')
+        ->assertJsonPath('data.attribution.delivery', $delivery->uuid)
+        ->assertJsonPath('data.attribution.touched_at', now()->toISOString());
 });
 
 test('the attribution window boundary is inclusive', function (int $windowDays, int $secondsBeforeWindow, string $expectedType) {
@@ -167,18 +251,13 @@ test('a conversion with no eligible touch is stored unattributed with its subscr
     $trackedSeries = CampaignSeries::factory()->for($team)->tracksConversions()->create();
     $otherEventSeries = CampaignSeries::factory()->for($team)->tracksConversions('trial_started')->create();
     conversionSeriesDelivery($trackedSeries, ['sent_at' => now()->addHour()]);
-    conversionSeriesDelivery($otherEventSeries, [
-        'first_clicked_at' => now()->subHour(),
-        'last_clicked_at' => now()->subHour(),
-    ]);
+    conversionClick(conversionSeriesDelivery($otherEventSeries), now()->subHour());
     conversionSeriesDelivery($trackedSeries, [
         'status' => EmailDeliveryStatus::Bounced,
         'sent_at' => now()->subDay(),
     ]);
-    $deletedCampaign = conversionSeriesDelivery($trackedSeries, [
-        'first_clicked_at' => now()->subHour(),
-        'last_clicked_at' => now()->subHour(),
-    ]);
+    $deletedCampaign = conversionSeriesDelivery($trackedSeries);
+    conversionClick($deletedCampaign, now()->subHour());
     $deletedCampaign->email->delete();
     $issued = TeamApiKey::issue($team, 'Production');
 
@@ -198,10 +277,7 @@ test('an explicit series restricts attribution to that series', function () {
     $team = Team::factory()->create();
     $explicitSeries = CampaignSeries::factory()->for($team)->create();
     $otherSeries = CampaignSeries::factory()->for($team)->tracksConversions()->create();
-    conversionSeriesDelivery($otherSeries, [
-        'first_clicked_at' => now()->subHour(),
-        'last_clicked_at' => now()->subHour(),
-    ]);
+    conversionClick(conversionSeriesDelivery($otherSeries), now()->subHour());
     $issued = TeamApiKey::issue($team, 'Production');
 
     $this->withToken($issued['token'])
@@ -221,15 +297,9 @@ test('an explicit series still credits the campaign clicked inside it', function
     $team = Team::factory()->create();
     $explicitSeries = CampaignSeries::factory()->for($team)->create();
     $otherSeries = CampaignSeries::factory()->for($team)->tracksConversions()->create();
-    $explicitClick = conversionSeriesDelivery($explicitSeries, [
-        'sent_at' => now()->subDays(2),
-        'first_clicked_at' => now()->subDays(2),
-        'last_clicked_at' => now()->subDays(2),
-    ]);
-    conversionSeriesDelivery($otherSeries, [
-        'first_clicked_at' => now()->subHour(),
-        'last_clicked_at' => now()->subHour(),
-    ]);
+    $explicitClick = conversionSeriesDelivery($explicitSeries, ['sent_at' => now()->subDays(2)]);
+    conversionClick($explicitClick, now()->subDays(2));
+    conversionClick(conversionSeriesDelivery($otherSeries), now()->subHour());
     $issued = TeamApiKey::issue($team, 'Production');
 
     $this->withToken($issued['token'])
@@ -248,11 +318,8 @@ test('conversions recorded through the api show up in the series report by attri
     $user = User::factory()->create();
     $team = $user->currentTeam;
     $campaignSeries = CampaignSeries::factory()->for($team)->tracksConversions()->create(['value_currency' => 'USD']);
-    $clicked = conversionSeriesDelivery($campaignSeries, [
-        'email_address' => 'clicker@example.com',
-        'first_clicked_at' => now()->subHours(20),
-        'last_clicked_at' => now()->subHours(20),
-    ]);
+    $clicked = conversionSeriesDelivery($campaignSeries, ['email_address' => 'clicker@example.com']);
+    conversionClick($clicked, now()->subHours(20));
     conversionSeriesDelivery($campaignSeries, ['email_address' => 'reader@example.com']);
     $issued = TeamApiKey::issue($team, 'Production');
 
@@ -332,10 +399,7 @@ test('workspaces are isolated from each other', function () {
     $team = Team::factory()->create();
     $otherTeam = Team::factory()->create();
     $foreignSeries = CampaignSeries::factory()->for($otherTeam)->tracksConversions()->create();
-    conversionSeriesDelivery($foreignSeries, [
-        'first_clicked_at' => now()->subHour(),
-        'last_clicked_at' => now()->subHour(),
-    ]);
+    conversionClick(conversionSeriesDelivery($foreignSeries), now()->subHour());
     EmailConversionEvent::factory()->for($otherTeam)->create([
         'external_id' => 'booking_01J9Y8PGT2',
         'event_key' => 'trial_started',

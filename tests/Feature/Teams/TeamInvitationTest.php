@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Notifications\Teams\TeamInvitation as TeamInvitationNotification;
 use App\Rules\ValidTeamInvitation;
 use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
+use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Validator;
 
@@ -70,6 +71,35 @@ test('invitation email for unknown users uses login route', function () {
 
     expect($mail->actionUrl)->toBe(route('login', ['invitation' => $invitation->code]));
     $this->assertStringContainsString('log in', strtolower(implode(' ', $mail->introLines)));
+});
+
+test('invitation email links to registration for people without an account', function () {
+    config()->set('fortify.registration_open', false);
+
+    $owner = User::factory()->create();
+    $team = Team::factory()->create();
+
+    $team->members()->attach($owner, ['role' => TeamRole::Owner->value]);
+
+    $invitation = TeamInvitation::factory()->create([
+        'team_id' => $team->id,
+        'email' => 'unknown@example.com',
+        'invited_by' => $owner->id,
+    ]);
+
+    $mail = (new TeamInvitationNotification($invitation))->toMail((object) []);
+    $registerUrl = route('register', ['invitation' => $invitation->code]);
+
+    expect(implode(' ', $mail->outroLines))->toContain('Create an account', $registerUrl)
+        ->and((string) $mail->render())->toContain('href="'.$registerUrl.'"');
+
+    $text = app(Markdown::class)->renderText($mail->markdown, $mail->data())->toHtml();
+
+    expect($text)
+        ->toContain("Don't have an account yet? Create an account with this email address: {$registerUrl}")
+        ->not->toContain('<a', '</a>', 'href=');
+
+    $this->get($registerUrl)->assertOk();
 });
 
 test('team invitations can be created by admins', function () {

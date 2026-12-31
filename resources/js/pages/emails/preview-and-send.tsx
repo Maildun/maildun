@@ -23,6 +23,7 @@ import { LastTestStatus } from '@/components/last-test-status';
 import PreviewWidthTabs from '@/components/preview-width-tabs';
 import type { PreviewWidth } from '@/components/preview-width-tabs';
 import SendTestEmailDialog from '@/components/send-test-email-dialog';
+import ShareCampaignPopover from '@/components/share-campaign-popover';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -125,6 +126,8 @@ type Props = {
         last_test: LastTestSend | null;
         /** ISO time the campaign is set to send, or null to send now. */
         scheduled_at: string | null;
+        /** Public view link, or null while sharing is off. */
+        share_url: string | null;
     };
     recipientCount: number;
     sendReadiness: SendReadiness;
@@ -871,6 +874,12 @@ export default function PreviewAndSend({
                             test={campaign.last_test}
                             pollProp="campaign"
                             className="hidden max-w-72 truncate lg:block"
+                        />
+                        <ShareCampaignPopover
+                            teamSlug={currentTeam.slug}
+                            campaignUuid={campaign.uuid}
+                            shareUrl={campaign.share_url}
+                            disabled={sending}
                         />
                         <Button
                             type="button"
