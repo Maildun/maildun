@@ -16,9 +16,11 @@
         "types:check": "tsc --noEmit"
     },
     "devDependencies": {
+        "@babel/core": "^7.29.7",
         "@eslint-react/eslint-plugin": "^5.30.7",
         "@eslint/js": "^10.0.1",
         "@laravel/vite-plugin-wayfinder": "^0.1.11",
+        "@rolldown/plugin-babel": "^0.3.2",
         "@stylistic/eslint-plugin": "^5.10.0",
         "@types/node": "^26.6.11",
         "babel-plugin-react-compiler": "^1.0.0",
