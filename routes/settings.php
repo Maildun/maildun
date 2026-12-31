@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\ConnectedAppController;
 use App\Http\Controllers\Settings\GoogleAccountController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
@@ -52,6 +53,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('settings/app-update', [SystemCheckController::class, 'refreshUpdate'])
         ->middleware('throttle:6,1')
         ->name('app-update.refresh');
+
+    Route::get('settings/connected-apps', [ConnectedAppController::class, 'index'])->name('connected-apps.index');
+    Route::delete('settings/connected-apps/{client}', [ConnectedAppController::class, 'destroy'])
+        ->whereUuid('client')
+        ->middleware('throttle:30,1')
+        ->name('connected-apps.destroy');
 
     Route::get('settings/workspace', [TeamController::class, 'index'])->name('teams.index');
     Route::get('settings/workspace/create', [TeamController::class, 'create'])->name('teams.create');
