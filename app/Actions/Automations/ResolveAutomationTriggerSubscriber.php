@@ -29,6 +29,19 @@ class ResolveAutomationTriggerSubscriber
             ->whereHas('audience', fn ($query) => $query->where('team_id', $automation->team_id));
 
         $audienceUuid = $payload['audience'] ?? null;
+        $triggerAudienceUuid = $automation->trigger_config['audience_uuid'] ?? null;
+
+        // The trigger's audience restriction binds API calls as it binds events:
+        // the payload may name that audience, never another one.
+        if (filled($triggerAudienceUuid)) {
+            if (is_string($audienceUuid) && $audienceUuid !== '' && $audienceUuid !== $triggerAudienceUuid) {
+                throw ValidationException::withMessages([
+                    'audience' => __('This automation only runs for its configured audience.'),
+                ]);
+            }
+
+            $audienceUuid = (string) $triggerAudienceUuid;
+        }
 
         if (is_string($audienceUuid) && $audienceUuid !== '') {
             $audience = Audience::query()

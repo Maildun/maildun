@@ -3,6 +3,7 @@
 use App\Enums\AutomationRunStatus;
 use App\Enums\AutomationStatus;
 use App\Enums\AutomationTrigger;
+use App\Http\Requests\TriggerAutomationRequest;
 use App\Models\Audience;
 use App\Models\Automation;
 use App\Models\Subscriber;
@@ -296,6 +297,51 @@ test('an automation of a deleted workspace is not reachable', function () {
         ['email' => $subscriber->email],
         ['X-Automation-Token' => $automation->trigger_token],
     )->assertNotFound();
+
+    expect($automation->runs()->exists())->toBeFalse();
+});
+
+test('the trigger audience restriction applies to api calls', function () {
+    [$automation, $outsider] = apiAutomation();
+    $audience = Audience::factory()->for($automation->team)->create();
+    $automation->update(['trigger_config' => ['audience_uuid' => $audience->uuid]]);
+    $member = Subscriber::factory()->for($audience)->create();
+    $headers = ['X-Automation-Token' => $automation->trigger_token];
+
+    $this->postJson(route('automations.trigger', $automation), ['email' => $outsider->email], $headers)
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('email');
+
+    $this->postJson(route('automations.trigger', $automation), ['email' => $member->email, 'audience' => $outsider->audience->uuid], $headers)
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('audience');
+
+    $this->postJson(route('automations.trigger', $automation), ['email' => $member->email], $headers)
+        ->assertStatus(202);
+
+    expect($automation->runs()->sole()->subscriber_id)->toBe($member->id);
+});
+
+test('oversized or nested trigger data is rejected', function () {
+    [$automation, $subscriber] = apiAutomation();
+    $headers = ['X-Automation-Token' => $automation->trigger_token];
+    $route = route('automations.trigger', $automation);
+    $tooManyKeys = array_fill_keys(
+        array_map(fn (int $index): string => "key{$index}", range(1, TriggerAutomationRequest::MAX_DATA_KEYS + 1)),
+        'x',
+    );
+
+    $this->postJson($route, ['email' => $subscriber->email, 'data' => $tooManyKeys], $headers)
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('data');
+
+    $this->postJson($route, ['email' => $subscriber->email, 'data' => ['nested' => ['deep' => true]]], $headers)
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('data.nested');
+
+    $this->postJson($route, ['email' => $subscriber->email, 'data' => ['long' => str_repeat('x', TriggerAutomationRequest::MAX_DATA_VALUE_LENGTH + 1)]], $headers)
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('data.long');
 
     expect($automation->runs()->exists())->toBeFalse();
 });
