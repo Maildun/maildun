@@ -528,7 +528,9 @@ class BuildCampaignSeriesReport
      * delivery's own counters, so link scanners do not make anyone look
      * engaged. A person has clicked only with a click classified as human,
      * and has opened with any open or click that was not automated: privacy
-     * proxies and unrecognized clients still count as an open.
+     * proxies and unrecognized clients still count as an open. The insights
+     * keep only first times, so the last click time is the delivery's own, for
+     * deliveries with a human click.
      *
      * @param  list<int>  $campaignIds
      */
@@ -549,7 +551,7 @@ class BuildCampaignSeriesReport
             ->selectRaw('MAX(email_deliveries.last_name) AS last_name')
             ->selectRaw('MAX(CASE WHEN activity.human_clicked_at IS NOT NULL THEN 1 ELSE 0 END) AS has_clicked')
             ->selectRaw('MAX(COALESCE(activity.has_unautomated_activity, 0)) AS has_opened')
-            ->selectRaw('MAX(activity.human_clicked_at) AS last_clicked_at')
+            ->selectRaw('MAX(CASE WHEN activity.human_clicked_at IS NOT NULL THEN email_deliveries.last_clicked_at END) AS last_clicked_at')
             ->selectRaw('MAX(email_deliveries.last_opened_at) AS last_opened_at')
             ->selectRaw('MAX(email_deliveries.sent_at) AS last_sent_at')
             ->groupByRaw('LOWER(email_deliveries.email_address)');

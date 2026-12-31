@@ -682,6 +682,38 @@ test('follow-up groups ignore engagement that came only from automated traffic',
             ->has('contactGroup.contacts', 1));
 });
 
+test('last activity of a follow-up contact is their latest click', function () {
+    $this->freezeSecond();
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $campaignSeries = CampaignSeries::factory()->for($team)->tracksConversions()->create();
+    $campaign = Email::factory()->for($team)->for($campaignSeries, 'campaignSeries')->create([
+        'status' => EmailStatus::Sent,
+        'recipient_count' => 1,
+        'sent_at' => now()->subWeek(),
+    ]);
+    $delivery = EmailDelivery::factory()->for($campaign)->create([
+        'email_address' => 'human@example.com',
+        'sent_at' => now()->subWeek(),
+    ]);
+
+    $this->travel(-5)->days();
+    trackSeriesActivity($delivery, EmailTrackingEventType::Click);
+    $this->travelBack();
+    $this->freezeSecond();
+    $this->travel(-1)->days();
+    trackSeriesActivity($delivery, EmailTrackingEventType::Click);
+    $latestClick = now()->toISOString();
+    $this->travelBack();
+
+    $this->actingAs($user)
+        ->get(route('campaign_series.show', [$team, $campaignSeries, 'contacts' => 'clicked_not_converted']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('contactGroup.contacts', 1)
+            ->where('contactGroup.contacts.0.last_activity_at', $latestClick));
+});
+
 test('a campaign cannot be removed through a series it does not belong to', function () {
     $user = User::factory()->create();
     $team = $user->currentTeam;
