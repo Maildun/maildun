@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Notifications\Teams\TeamInvitation as TeamInvitationNotification;
 use App\Rules\ValidTeamInvitation;
 use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
+use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Validator;
 
@@ -91,6 +92,12 @@ test('invitation email links to registration for people without an account', fun
 
     expect(implode(' ', $mail->outroLines))->toContain('Create an account', $registerUrl)
         ->and((string) $mail->render())->toContain('href="'.$registerUrl.'"');
+
+    $text = app(Markdown::class)->renderText($mail->markdown, $mail->data())->toHtml();
+
+    expect($text)
+        ->toContain("Don't have an account yet? Create an account with this email address: {$registerUrl}")
+        ->not->toContain('<a', '</a>', 'href=');
 
     $this->get($registerUrl)->assertOk();
 });

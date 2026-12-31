@@ -38,6 +38,7 @@ class TeamInvitation extends Notification implements ShouldQueue
     {
         $team = $this->invitation->team;
         $inviter = $this->invitation->inviter;
+        $registerUrl = route('register', ['invitation' => $this->invitation->code]);
 
         return (new MailMessage)
             ->subject(__("You've been invited to join :teamName", ['teamName' => $team->name]))
@@ -50,13 +51,10 @@ class TeamInvitation extends Notification implements ShouldQueue
                 __('Log in'),
                 route('login', ['invitation' => $this->invitation->code]),
             )
-            // Mail lines render markdown as plain text, so the link is HTML.
-            ->line(new HtmlString(__("Don't have an account yet? :link with this email address.", [
-                'link' => sprintf(
-                    '<a href="%s">%s</a>',
-                    e(route('register', ['invitation' => $this->invitation->code])),
-                    e(__('Create an account')),
-                ),
+            // Mail lines render markdown as plain text, so the link is HTML. The
+            // text part strips the tags, so the link's own text is the URL.
+            ->line(new HtmlString(__("Don't have an account yet? Create an account with this email address: :link", [
+                'link' => sprintf('<a href="%1$s" class="break-all">%1$s</a>', e($registerUrl)),
             ])));
     }
 
