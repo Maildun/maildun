@@ -322,6 +322,21 @@ test('the trigger audience restriction applies to api calls', function () {
     expect($automation->runs()->sole()->subscriber_id)->toBe($member->id);
 });
 
+test('the trigger audience may be sent in uppercase', function () {
+    [$automation] = apiAutomation();
+    $audience = Audience::factory()->for($automation->team)->create(['uuid' => 'a1946f2e-74a0-4c2e-9186-819b10ddd90f']);
+    $automation->update(['trigger_config' => ['audience_uuid' => $audience->uuid]]);
+    $member = Subscriber::factory()->for($audience)->create();
+
+    $this->postJson(
+        route('automations.trigger', $automation),
+        ['email' => $member->email, 'audience' => strtoupper($audience->uuid)],
+        ['X-Automation-Token' => $automation->trigger_token],
+    )->assertStatus(202);
+
+    expect($automation->runs()->sole()->subscriber_id)->toBe($member->id);
+});
+
 test('oversized or nested trigger data is rejected', function () {
     [$automation, $subscriber] = apiAutomation();
     $headers = ['X-Automation-Token' => $automation->trigger_token];

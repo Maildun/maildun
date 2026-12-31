@@ -32,9 +32,10 @@ class ResolveAutomationTriggerSubscriber
         $triggerAudienceUuid = $automation->trigger_config['audience_uuid'] ?? null;
 
         // The trigger's audience restriction binds API calls as it binds events:
-        // the payload may name that audience, never another one.
+        // the payload may name that audience, never another one. UUIDs are the
+        // same in either letter case.
         if (filled($triggerAudienceUuid)) {
-            if (is_string($audienceUuid) && $audienceUuid !== '' && $audienceUuid !== $triggerAudienceUuid) {
+            if (is_string($audienceUuid) && $audienceUuid !== '' && strcasecmp($audienceUuid, (string) $triggerAudienceUuid) !== 0) {
                 throw ValidationException::withMessages([
                     'audience' => __('This automation only runs for its configured audience.'),
                 ]);
