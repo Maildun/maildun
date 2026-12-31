@@ -20,6 +20,7 @@ class BuildCampaignInsights
      *     clients: list<array<string, int|string>>,
      *     devices: list<array<string, int|string>>,
      *     privacy: array{raw_ip_stored: false, event_retention_days: int},
+     *     located_by_cloudflare: bool,
      *     attribution: array{label: string, url: string}
      * }
      */
@@ -64,6 +65,7 @@ class BuildCampaignInsights
                 'raw_ip_stored' => false,
                 'event_retention_days' => max((int) config('tracking.retention.days'), 0),
             ],
+            'located_by_cloudflare' => (bool) config('tracking.geolocation.cloudflare.enabled'),
             'attribution' => [
                 'label' => 'DB-IP Lite',
                 'url' => 'https://db-ip.com',

@@ -19,6 +19,16 @@ class CaptureEmailTrackingEvent
         private ClassifyEmailTrackingEvent $classifyEvent,
     ) {}
 
+    /**
+     * @param  array{
+     *     country_code?: string,
+     *     subdivision_code?: string|null,
+     *     subdivision_name?: string|null,
+     *     city_name?: string|null,
+     *     latitude?: string|null,
+     *     longitude?: string|null,
+     * }  $cloudflareLocation
+     */
     public function handle(
         EmailDelivery $delivery,
         EmailTrackingEventType $type,
@@ -26,9 +36,10 @@ class CaptureEmailTrackingEvent
         ?CarbonInterface $occurredAt = null,
         ?string $userAgent = null,
         ?string $ipAddress = null,
+        array $cloudflareLocation = [],
     ): ?EmailTrackingEvent {
         $this->validateLink($delivery, $type, $link);
-        $location = $this->lookupLocation->handle($ipAddress);
+        $location = $this->lookupLocation->handle($ipAddress, $cloudflareLocation);
         $classification = $this->classifyEvent->handle($userAgent);
 
         try {

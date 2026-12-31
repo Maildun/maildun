@@ -251,7 +251,7 @@ test('captured events retain derived geography without retaining the raw IP', fu
     $location = mock(LookupEmailTrackingLocation::class);
     $location->shouldReceive('handle')
         ->once()
-        ->with('8.8.8.8')
+        ->with('8.8.8.8', [])
         ->andReturn([
             'country_code' => 'US',
             'subdivision_code' => 'CA',
@@ -282,6 +282,134 @@ test('captured events retain derived geography without retaining the raw IP', fu
         ->and($event->network_name)->toBe('Google LLC')
         ->and($event->ip_hash)->not->toContain('8.8.8.8');
 });
+
+test('Cloudflare location headers from a trusted proxy place an event', function () {
+    Queue::fake();
+    config()->set('trustedproxy.proxies', '173.245.48.0/20');
+    config()->set('tracking.geolocation.cloudflare.enabled', true);
+    config()->set('tracking.geolocation.city_database', '/tmp/city.mmdb');
+    config()->set('tracking.geolocation.asn_database', '/tmp/asn.mmdb');
+
+    $database = mock(ReadMaxMindDatabase::class);
+    $database->shouldReceive('handle')
+        ->once()
+        ->with('/tmp/asn.mmdb', '203.0.113.10')
+        ->andReturn([
+            'autonomous_system_number' => 28573,
+            'autonomous_system_organization' => 'Claro NXT',
+        ]);
+
+    $email = Email::factory()->create();
+    $delivery = EmailDelivery::factory()->for($email)->create();
+
+    $this->withServerVariables(['REMOTE_ADDR' => '173.245.48.5'])
+        ->withHeaders([
+            'User-Agent' => 'Mozilla/5.0 (Macintosh) Chrome/140.0 Safari/537.36',
+            'X-Forwarded-For' => '203.0.113.10',
+            'CF-IPCountry' => 'BR',
+            'CF-Region' => 'São Paulo',
+            'CF-Region-Code' => 'SP',
+            'CF-IPCity' => 'São José dos Campos',
+            'CF-IPLatitude' => '-23.17944',
+            'CF-IPLongitude' => '-45.88694',
+        ])
+        ->get(URL::signedRoute('emails.track.open', ['delivery' => $delivery]))
+        ->assertOk();
+
+    $event = EmailTrackingEvent::query()->sole();
+
+    expect($event)
+        ->country_code->toBe('BR')
+        ->subdivision_code->toBe('SP')
+        ->subdivision_name->toBe('São Paulo')
+        ->city_name->toBe('São José dos Campos')
+        ->latitude->toBe(-23.17944)
+        ->longitude->toBe(-45.88694)
+        ->network_asn->toBe(28573)
+        ->geolocation_source->toBe('cloudflare');
+
+    app()->call([(new ProcessEmailTrackingEvent($event->id)), 'handle']);
+
+    $locations = app(BuildCampaignInsights::class)->handle($email)['locations'];
+
+    expect($locations['countries'][0]['key'])->toBe('BR')
+        ->and($locations['regions'][0]['label'])->toBe('São Paulo')
+        ->and($locations['cities'][0]['label'])->toBe('São José dos Campos, São Paulo');
+});
+
+test('Cloudflare location headers are ignored when they cannot be trusted', function (?string $trustedProxies, bool $enabled) {
+    Queue::fake();
+    config()->set('trustedproxy.proxies', $trustedProxies);
+    config()->set('tracking.geolocation.cloudflare.enabled', $enabled);
+    config()->set('tracking.geolocation.city_database', '/missing/city.mmdb');
+    config()->set('tracking.geolocation.asn_database', '/missing/asn.mmdb');
+
+    $delivery = EmailDelivery::factory()->create();
+
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.10'])
+        ->withHeaders(['CF-IPCountry' => 'BR', 'CF-IPCity' => 'Santos'])
+        ->get(URL::signedRoute('emails.track.open', ['delivery' => $delivery]))
+        ->assertOk();
+
+    expect(EmailTrackingEvent::query()->sole())
+        ->country_code->toBeNull()
+        ->city_name->toBeNull();
+})->with([
+    'no trusted proxies' => [null, true],
+    'blank trusted proxies' => ['', true],
+    'request from outside the trusted range' => ['173.245.48.0/20', true],
+    'setting turned off' => ['203.0.113.10', false],
+]);
+
+test('unusable Cloudflare values are dropped without losing the event', function (array $headers, ?string $country) {
+    Queue::fake();
+    config()->set('trustedproxy.proxies', '*');
+    config()->set('tracking.geolocation.cloudflare.enabled', true);
+    config()->set('tracking.geolocation.city_database', '/missing/city.mmdb');
+    config()->set('tracking.geolocation.asn_database', '/missing/asn.mmdb');
+
+    $delivery = EmailDelivery::factory()->create();
+
+    $this->withHeaders($headers)
+        ->get(URL::signedRoute('emails.track.open', ['delivery' => $delivery]))
+        ->assertOk();
+
+    expect(EmailTrackingEvent::query()->sole())
+        ->country_code->toBe($country)
+        ->city_name->toBeNull();
+})->with([
+    'unknown location' => [['CF-IPCountry' => 'XX'], null],
+    'Tor' => [['CF-IPCountry' => 'T1', 'CF-IPCity' => 'Berlin'], null],
+    'malformed country' => [['CF-IPCountry' => 'Brazil', 'CF-IPCity' => 'Santos'], null],
+    'invalid UTF-8 city' => [['CF-IPCountry' => 'BR', 'CF-IPCity' => "S\xE3o Paulo"], 'BR'],
+]);
+
+test('a Cloudflare country is refined by the local database only when both agree', function (string $databaseCountry, ?string $city, string $source) {
+    config()->set('tracking.geolocation.city_database', '/tmp/city.mmdb');
+    config()->set('tracking.geolocation.asn_database', '/tmp/asn.mmdb');
+
+    $database = mock(ReadMaxMindDatabase::class);
+    $database->shouldReceive('handle')
+        ->with('/tmp/city.mmdb', '8.8.8.8')
+        ->andReturn([
+            'country' => ['iso_code' => $databaseCountry],
+            'city' => ['names' => ['en' => 'Mountain View']],
+        ]);
+    $database->shouldReceive('handle')
+        ->with('/tmp/asn.mmdb', '8.8.8.8')
+        ->andReturnNull();
+
+    $location = (new LookupEmailTrackingLocation($database))->handle('8.8.8.8', ['country_code' => 'US']);
+
+    expect($location)->toMatchArray([
+        'country_code' => 'US',
+        'city_name' => $city,
+        'geolocation_source' => $source,
+    ]);
+})->with([
+    'same country' => ['US', 'Mountain View', 'db-ip-lite'],
+    'different country' => ['DE', null, 'cloudflare'],
+]);
 
 test('missing MMDB files leave enrichment empty without blocking tracking', function () {
     config()->set('tracking.geolocation.enabled', true);

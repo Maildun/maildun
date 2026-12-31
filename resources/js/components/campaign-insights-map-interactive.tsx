@@ -264,8 +264,15 @@ export default function CampaignInsightsMapInteractive({
                 <p className="mt-1 text-xs text-muted-foreground">
                     {activeCountry
                         ? `${activeCountry.unique_opens.toLocaleString()} unique opens · ${activeCountry.unique_clicks.toLocaleString()} unique clicks`
-                        : 'Human locations appear after engagement.'}
+                        : 'No human open or click has a location yet.'}
                 </p>
+                {activeCountry && (
+                    <div className="mt-2 flex items-center gap-2 text-[0.6875rem] text-muted-foreground">
+                        <span>Lower</span>
+                        <span className="h-2 w-20 rounded-full bg-linear-to-r from-[#3b82f6]/10 to-[#3b82f6]/70" />
+                        <span>Higher</span>
+                    </div>
+                )}
             </div>
             <div className="absolute top-3 right-3 flex flex-col gap-1 rounded-lg border bg-background/95 p-1 shadow-sm">
                 <Button
@@ -300,11 +307,6 @@ export default function CampaignInsightsMapInteractive({
                 >
                     <HugeiconsIcon icon={Refresh03Icon} aria-hidden />
                 </Button>
-            </div>
-            <div className="pointer-events-none absolute bottom-8 left-3 flex items-center gap-2 rounded-md border bg-background/95 px-2 py-1 text-[0.6875rem] text-muted-foreground">
-                <span>Lower</span>
-                <span className="h-2 w-20 rounded-full bg-linear-to-r from-[#3b82f6]/10 to-[#3b82f6]/70" />
-                <span>Higher</span>
             </div>
         </div>
     );

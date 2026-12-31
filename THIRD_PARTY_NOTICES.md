@@ -82,7 +82,7 @@ Campaign geography uses [MapLibre GL JS](https://github.com/maplibre/maplibre-gl
 
 ## IP geolocation databases
 
-Campaign insights derive country, city, and ASN from local DB-IP Lite `.mmdb` files. **These databases are not included in this repository**; operators download them separately from [db-ip.com](https://db-ip.com), or opt in to `emails:update-geolocation-databases` (`MAIL_TRACKING_GEOLOCATION_AUTO_UPDATE_ENABLED`), which fetches the Lite editions on their behalf, and are bound by DB-IP's terms for the edition they obtain. The DB-IP Lite databases are distributed under Creative Commons Attribution 4.0 International, which requires visible attribution.
+Campaign insights derive ASN, and unless Cloudflare's visitor location headers supply them, country, region, and city, from local DB-IP Lite `.mmdb` files. **These databases are not included in this repository**; operators download them separately from [db-ip.com](https://db-ip.com), or opt in to `emails:update-geolocation-databases` (`MAIL_TRACKING_GEOLOCATION_AUTO_UPDATE_ENABLED`), which fetches the Lite editions on their behalf, and are bound by DB-IP's terms for the edition they obtain. The DB-IP Lite databases are distributed under Creative Commons Attribution 4.0 International, which requires visible attribution.
 
 Maildun surfaces that credit in the campaign insights payload (`app/Actions/Emails/BuildCampaignInsights.php`). Keep the DB-IP Lite attribution visible in any interface you build on top of this data.
 
