@@ -62,6 +62,7 @@ class CreateTransactionalEmailTool extends Tool
         $attributes = $this->context->blankStringsToNull($validated, [
             'slug', 'description', 'subject', 'preheader', 'from_name', 'from_address', 'reply_to', 'html', 'source',
         ]);
+        $this->context->ensureHtmlFollowsDesign($team->email_editor, $attributes);
         $name = (string) $attributes['name'];
         $slug = $attributes['slug'] ?? TransactionalEmail::uniqueSlugFor($team, $name);
 
@@ -125,7 +126,7 @@ class CreateTransactionalEmailTool extends Tool
             'from_name' => $schema->string()->description('Sender name.')->max(255),
             'from_address' => $schema->string()->description('Authorized sender email.')->format('email')->max(255),
             'reply_to' => $schema->string()->description('Reply-to email.')->format('email')->max(255),
-            'html' => $schema->string()->description('Rendered HTML email content.')->max(2000000),
+            'html' => $schema->string()->description('Email HTML. Block-editor workspaces render it from design, so send design there instead.')->max(2000000),
             'source' => $schema->string()->description('Editable Markdown or plain-text source for source-based workspace editors.')->max(2000000),
             'design' => $schema->object()->description('@maildun/email-builder design document: {version: 1, settings, theme, root: ordered top-level block ids, blocks: map of id => {type, props, style?, children?}}. Root is required when supplied.'),
             'variables' => $this->variablesSchema($schema),

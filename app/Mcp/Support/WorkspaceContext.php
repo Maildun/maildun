@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Support;
 
+use App\Enums\EmailEditor;
 use App\Models\Audience;
 use App\Models\Automation;
 use App\Models\Company;
@@ -230,6 +231,24 @@ class WorkspaceContext
         }
 
         return $values;
+    }
+
+    /**
+     * A block-editor email renders html from design, so raw html sent
+     * alone would sit beside a design that no longer matches it: the editor
+     * shows the old blocks and the next builder edit re-renders over the html.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public function ensureHtmlFollowsDesign(EmailEditor $editor, array $values): void
+    {
+        if ($editor !== EmailEditor::Builder || ! isset($values['html']) || isset($values['design'])) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'html' => 'This email uses the block editor, which renders html from design. Send design instead, or edit the email with get-email-builder and edit-email-builder.',
+        ]);
     }
 
     /**

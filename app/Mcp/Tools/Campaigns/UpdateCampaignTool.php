@@ -80,6 +80,13 @@ class UpdateCampaignTool extends Tool
         $changes = $this->context->blankStringsToNull($changes, [
             'preheader', 'from_name', 'from_address', 'reply_to', 'source', 'plain_text', 'query_string',
         ]);
+
+        // Once the workspace has moved to another editor, hand-written html may
+        // replace the body of an older block email.
+        if ($team->email_editor === EmailEditor::Builder) {
+            $this->context->ensureHtmlFollowsDesign($campaign->editor, $changes);
+        }
+
         [$audienceId, $segmentId] = $this->recipientSelection($team, $campaign, $changes);
 
         unset($changes['audience_uuid'], $changes['segment_uuid']);
@@ -93,7 +100,7 @@ class UpdateCampaignTool extends Tool
             unset($changes['design']);
         }
 
-        if ($team->email_editor === EmailEditor::Builder && isset($changes['design'])) {
+        if ($editor === EmailEditor::Builder && isset($changes['design'])) {
             $rendered = $this->agent->render($changes['design']);
             $changes['design'] = $rendered['design'];
             $changes['html'] = $rendered['html'];
@@ -138,7 +145,7 @@ class UpdateCampaignTool extends Tool
             'from_name' => $schema->string()->description('Sender name.')->max(255)->nullable(),
             'from_address' => $schema->string()->description('Authorized sender email.')->format('email')->max(255)->nullable(),
             'reply_to' => $schema->string()->description('Reply-to email.')->format('email')->max(255)->nullable(),
-            'html' => $schema->string()->description('Rendered HTML content.')->max(2000000),
+            'html' => $schema->string()->description('Email HTML. A block-editor email renders it from design, so send design there instead.')->max(2000000),
             'source' => $schema->string()->description('Editable Markdown or plain-text source for a campaign that uses a source-based editor; null clears the draft body.')->max(2000000)->nullable(),
             'plain_text' => $schema->string()->description('Plain-text content.')->max(2000000)->nullable(),
             'query_string' => $schema->string()->description('Tracking query string without a leading question mark.')->max(2048)->nullable(),

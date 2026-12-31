@@ -71,6 +71,12 @@ class UpdateTransactionalEmailTool extends Tool
             'description', 'preheader', 'from_name', 'from_address', 'reply_to',
         ]);
 
+        // Once the workspace has moved to another editor, hand-written html may
+        // replace the body of an older block email.
+        if ($team->email_editor === EmailEditor::Builder) {
+            $this->context->ensureHtmlFollowsDesign($email->editor, $changes);
+        }
+
         if (isset($changes['slug']) && $email->slugIsFrozen() && $changes['slug'] !== $email->slug) {
             throw ValidationException::withMessages([
                 'slug' => 'The identifier cannot change after the first publish.',
@@ -92,7 +98,7 @@ class UpdateTransactionalEmailTool extends Tool
             ]);
         }
 
-        if ($team->email_editor === EmailEditor::Builder && isset($changes['design'])) {
+        if ($editor === EmailEditor::Builder && isset($changes['design'])) {
             $rendered = $this->agent->render($changes['design']);
             $changes['design'] = $rendered['design'];
             $changes['html'] = $rendered['html'];
@@ -146,7 +152,7 @@ class UpdateTransactionalEmailTool extends Tool
             'from_name' => $schema->string()->description('Sender name.')->max(255)->nullable(),
             'from_address' => $schema->string()->description('Authorized sender email.')->format('email')->max(255)->nullable(),
             'reply_to' => $schema->string()->description('Reply-to email.')->format('email')->max(255)->nullable(),
-            'html' => $schema->string()->description('Rendered HTML content.')->max(2000000),
+            'html' => $schema->string()->description('Email HTML. A block-editor email renders it from design, so send design there instead.')->max(2000000),
             'source' => $schema->string()->description('Editable Markdown or plain-text source for an email that uses a source-based editor.')->max(2000000),
             'design' => $schema->object()->description('@maildun/email-builder design document: {version: 1, settings, theme, root: ordered top-level block ids, blocks: map of id => {type, props, style?, children?}}.')->nullable(),
             'variables' => $this->variablesSchema($schema),
