@@ -46,6 +46,10 @@ class StopEmailSend
             Bus::findBatch($email->batch_id)?->cancel();
         }
 
+        // With loading over and nothing handed to the transport, no job is
+        // left to close the send. Otherwise the last of them will.
+        app(FinalizeEmailSendIfSettled::class)->handle($email->id);
+
         return $cancelled;
     }
 }

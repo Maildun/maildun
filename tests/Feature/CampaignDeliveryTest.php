@@ -33,11 +33,11 @@ use App\Models\User;
 use App\Services\ResolvedEmailTransport;
 use App\Services\TeamMailer;
 use Aws\Result;
-use Illuminate\Bus\Batch;
 use Illuminate\Bus\PendingBatch;
 use Illuminate\Queue\CallQueuedHandler;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -69,11 +69,13 @@ test('a campaign queues bounded background preparation before snapshotting recip
         ->and($email->fresh()->recipient_count)->toBe(2)
         ->and($email->deliveries()->count())->toBe(0);
 
+    Queue::fake();
     [$loader, $batch] = (new PrepareEmailSendChunk($email->id))->withFakeBatch();
     $loader->handle(app(RenderCampaignContent::class), app(TeamMailer::class));
 
-    expect($batch->added)->toHaveCount(2);
-    expect($batch->added)->each->toBeInstanceOf(SendEmailDelivery::class);
+    Queue::assertPushedOn('campaigns', SendEmailDelivery::class);
+    Queue::assertPushed(SendEmailDelivery::class, 2);
+    expect($batch->added)->toBeEmpty();
     expect($email->deliveries()->count())->toBe(2)
         ->and($email->deliveries()->where('provider', 'smtp')->count())->toBe(2)
         ->and($email->links()->value('url'))->toBe('https://example.com/news');
@@ -224,13 +226,15 @@ test('campaign preparation hydrates large batches one bounded recipient page at 
         'send_started_at' => now(),
     ]);
 
+    Queue::fake();
     [$loader, $batch] = (new PrepareEmailSendChunk($email->id))->withFakeBatch();
     $loader->handle(app(RenderCampaignContent::class), app(TeamMailer::class));
 
-    $nextLoader = collect($batch->added)->first(fn (object $job): bool => $job instanceof PrepareEmailSendChunk);
+    Queue::assertPushed(SendEmailDelivery::class, 200);
+    $nextLoader = $batch->added[0] ?? null;
 
     expect($email->deliveries()->count())->toBe(200)
-        ->and($batch->added)->toHaveCount(201)
+        ->and($batch->added)->toHaveCount(1)
         ->and($nextLoader)->toBeInstanceOf(PrepareEmailSendChunk::class)
         ->and($nextLoader->afterSubscriberId)->toBeGreaterThan(0);
 });
@@ -736,6 +740,7 @@ test('ses workspace providers require a configuration set and feedback topic', f
 
 test('a retry queues failed deliveries again but leaves temporary and permanent bounces alone', function () {
     Bus::fake();
+    Queue::fake();
 
     $user = User::factory()->create();
     TeamEmailIntegration::factory()->for($user->currentTeam)->smtp()->create();
@@ -773,8 +778,7 @@ test('a retry queues failed deliveries again but leaves temporary and permanent 
         ->post(route('emails.retry', [$user->currentTeam, $email]))
         ->assertRedirect(route('emails.show', [$user->currentTeam, $email]));
 
-    Bus::assertBatched(fn (PendingBatch $batch): bool => $batch->jobs->count() === 1
-        && $batch->jobs->every(fn (object $job): bool => $job instanceof SendEmailDelivery));
+    Queue::assertPushed(SendEmailDelivery::class, 1);
 
     expect($failed->fresh()->status)->toBe(EmailDeliveryStatus::Queued)
         ->and($failed->fresh()->failure_reason)->toBeNull()
@@ -785,6 +789,7 @@ test('a retry queues failed deliveries again but leaves temporary and permanent 
 
 test('a retry leaves deliveries to suppressed addresses alone', function () {
     Bus::fake();
+    Queue::fake();
 
     $user = User::factory()->create();
     $team = $user->currentTeam;
@@ -811,6 +816,7 @@ test('a retry leaves deliveries to suppressed addresses alone', function () {
 
 test('a retry leaves deliveries to subscribers pending confirmation alone', function () {
     Bus::fake();
+    Queue::fake();
 
     $user = User::factory()->create();
     $team = $user->currentTeam;
@@ -838,6 +844,7 @@ test('a retry leaves deliveries to subscribers pending confirmation alone', func
 
 test('a bulk retry leaves unconfirmed deliveries alone unless asked to include them', function (bool $includeUnconfirmed, EmailDeliveryStatus $unconfirmedStatus) {
     Bus::fake();
+    Queue::fake();
 
     $user = User::factory()->create();
     $team = $user->currentTeam;
@@ -869,6 +876,7 @@ test('a bulk retry leaves unconfirmed deliveries alone unless asked to include t
 
 test('retrying a single unconfirmed delivery requires confirmation', function () {
     Bus::fake();
+    Queue::fake();
 
     $user = User::factory()->create();
     $team = $user->currentTeam;
@@ -889,12 +897,14 @@ test('retrying a single unconfirmed delivery requires confirmation', function ()
         ]);
 
     Bus::assertNothingBatched();
+    Queue::assertNothingPushed();
 
     expect($unconfirmed->fresh()->status)->toBe(EmailDeliveryStatus::Failed);
 });
 
 test('a confirmed retry queues a single unconfirmed delivery again', function () {
     Bus::fake();
+    Queue::fake();
 
     $user = User::factory()->create();
     $team = $user->currentTeam;
@@ -1243,6 +1253,7 @@ test('a fully prepared campaign has no remaining recipients to queue', function 
 
 test('a single failed delivery can be retried', function () {
     Bus::fake();
+    Queue::fake();
 
     $user = User::factory()->create();
     TeamEmailIntegration::factory()->for($user->currentTeam)->smtp()->create();
@@ -1271,13 +1282,14 @@ test('a single failed delivery can be retried', function () {
         ->post(route('emails.deliveries.retry', [$user->currentTeam, $email, $failed]))
         ->assertRedirect(route('emails.show', [$user->currentTeam, $email]));
 
-    Bus::assertBatched(fn (PendingBatch $batch): bool => $batch->jobs->count() === 1);
+    Queue::assertPushed(SendEmailDelivery::class, 1);
     expect($failed->fresh()->status)->toBe(EmailDeliveryStatus::Queued)
         ->and($email->fresh()->status)->toBe(EmailStatus::Sending);
 });
 
 test('a retry is recorded as its own send run with its own progress', function () {
     Bus::fake();
+    Queue::fake();
 
     $user = User::factory()->create();
     $team = $user->currentTeam;
@@ -1350,6 +1362,7 @@ test('the first send records an initial run and stamps its deliveries', function
 
 test('permanent bounces cannot be retried', function () {
     Bus::fake();
+    Queue::fake();
 
     $user = User::factory()->create();
     $email = Email::factory()->for($user->currentTeam)->create([
@@ -1372,11 +1385,13 @@ test('permanent bounces cannot be retried', function () {
         ->assertSessionHasErrors('email');
 
     Bus::assertNothingBatched();
+    Queue::assertNothingPushed();
     expect($bounced->fresh()->status)->toBe(EmailDeliveryStatus::Bounced);
 });
 
 test('members cannot retry failed deliveries', function () {
     Bus::fake();
+    Queue::fake();
     $member = User::factory()->create();
     $team = Team::factory()->create();
     $team->members()->attach($member, ['role' => TeamRole::Member->value]);
@@ -1398,6 +1413,7 @@ test('members cannot retry failed deliveries', function () {
         ->assertForbidden();
 
     Bus::assertNothingBatched();
+    Queue::assertNothingPushed();
 });
 
 test('the campaign report can filter bounced recipients', function () {
@@ -1583,7 +1599,7 @@ test('a delivery the provider refuses for good fails at once instead of spending
     $job->assertFailedWith($refusal);
 });
 
-test('a delivery the provider may have taken without confirming keeps its claim and is not retried', function () {
+test('a delivery the provider may have taken without confirming is closed as unconfirmed and is not retried', function () {
     $email = Email::factory()->create(['html' => '<p>Hello</p>', 'status' => EmailStatus::Queued]);
     TeamEmailIntegration::factory()->for($email->team)->smtp()->create();
     $delivery = EmailDelivery::factory()->for($email)->create(['status' => EmailDeliveryStatus::Queued]);
@@ -1596,13 +1612,17 @@ test('a delivery the provider may have taken without confirming keeps its claim 
 
     (new SendEmailDelivery($delivery->id))->handle(app(BuildTrackedEmailHtml::class), $teamMailer);
 
-    expect($delivery->fresh()->status)->toBe(EmailDeliveryStatus::Sending)
-        ->and($delivery->fresh()->send_attempted_at)->not->toBeNull()
-        ->and($delivery->attempts()->sole()->status)->toBe(EmailDeliveryStatus::Sending);
+    expect($delivery->fresh())
+        ->status->toBe(EmailDeliveryStatus::Failed)
+        ->failure_code->toBe(EmailFailureCode::NoReport)
+        ->send_attempted_at->not->toBeNull()
+        ->and($delivery->fresh()->isUnconfirmed())->toBeTrue()
+        ->and($delivery->attempts()->sole()->status)->toBe(EmailDeliveryStatus::Failed);
 });
 
 test('a deliberate retry re-arms a delivery that already went out', function () {
     Bus::fake();
+    Queue::fake();
 
     $user = User::factory()->create();
     $team = $user->currentTeam;
@@ -1643,7 +1663,7 @@ test('finishing a campaign fails deliveries that never reported back', function 
     ]);
     EmailDelivery::factory()->for($email)->create(['status' => EmailDeliveryStatus::Sent]);
 
-    (new FinalizeEmailSend($email->id))(Mockery::mock(Batch::class));
+    (new FinalizeEmailSend($email->id))();
 
     expect($stuck->fresh()->status)->toBe(EmailDeliveryStatus::Failed)
         ->and($stuck->fresh()->failure_reason)->not->toBeNull()
@@ -1715,13 +1735,14 @@ test('a recipient cancelled for leaving does not mark the finished campaign as s
         'failure_code' => EmailFailureCode::RecipientUnavailable,
     ]);
 
-    (new FinalizeEmailSend($email->id))(Mockery::mock(Batch::class));
+    (new FinalizeEmailSend($email->id))();
 
     expect($email->fresh()->status)->toBe(EmailStatus::Sent);
 });
 
 test('a retry leaves deliveries to removed members alone', function (string $removal) {
     Bus::fake();
+    Queue::fake();
 
     $user = User::factory()->create();
     $team = $user->currentTeam;
@@ -1923,6 +1944,7 @@ test('sending now moves a campaign from draft through sending to sent and refuse
 
 test('failed deliveries cannot be retried before the campaign has finished sending', function (EmailStatus $status, string $message) {
     Bus::fake();
+    Queue::fake();
 
     $user = User::factory()->create();
     TeamEmailIntegration::factory()->for($user->currentTeam)->create();
@@ -1941,6 +1963,7 @@ test('failed deliveries cannot be retried before the campaign has finished sendi
         ->assertInvalid(['email' => $message]);
 
     Bus::assertNothingBatched();
+    Queue::assertNothingPushed();
     expect($email->fresh()->status)->toBe($status)
         ->and($failed->fresh()->status)->toBe(EmailDeliveryStatus::Failed);
 })->with([
@@ -2035,17 +2058,19 @@ test('deliveries queued past the stall window do not hold a throttled campaign b
         'status' => EmailDeliveryStatus::Queued,
         'updated_at' => now()->subMinutes(30),
     ]);
-    [$loader, $batch] = (new PrepareEmailSendChunk($email->id))->withFakeQueueInteractions()->withFakeBatch();
+    Queue::fake();
+    [$loader] = (new PrepareEmailSendChunk($email->id))->withFakeQueueInteractions()->withFakeBatch();
 
     $loader->handle(app(RenderCampaignContent::class), app(TeamMailer::class));
 
     $loader->assertNotReleased();
-    expect($batch->added)->toHaveCount(1)
-        ->and($email->deliveries()->where('subscriber_id', $recipient->id)->exists())->toBeTrue();
+    Queue::assertPushed(SendEmailDelivery::class, 1);
+    expect($email->deliveries()->where('subscriber_id', $recipient->id)->exists())->toBeTrue();
 });
 
 test('a large retry re-arms one page in the request and pages through the rest in the background', function () {
     Bus::fake();
+    Queue::fake();
     $team = Team::factory()->create();
     TeamEmailIntegration::factory()->for($team)->smtp()->create();
     $audience = Audience::factory()->for($team)->create();
@@ -2067,23 +2092,24 @@ test('a large retry re-arms one page in the request and pages through the rest i
     Bus::assertBatched(function (PendingBatch $batch) use (&$nextPage): bool {
         $nextPage = $batch->jobs->last();
 
-        return $batch->jobs->whereInstanceOf(SendEmailDelivery::class)->count() === 200
-            && $nextPage instanceof PrepareEmailRetryChunk;
+        return $batch->jobs->count() === 1 && $nextPage instanceof PrepareEmailRetryChunk;
     });
+    Queue::assertPushed(SendEmailDelivery::class, 200);
     $retryRun = $email->sendRuns()->sole();
     expect($email->deliveries()->where('status', EmailDeliveryStatus::Queued)->count())->toBe(200)
         ->and($retryRun->recipient_count)->toBe(201)
-        ->and($email->fresh()->status)->toBe(EmailStatus::Sending);
+        ->and($email->fresh()->status)->toBe(EmailStatus::Sending)
+        ->and($email->fresh()->recipients_loaded_at)->toBeNull();
 
     [$nextPage, $batch] = $nextPage->withFakeBatch();
     $nextPage->handle(app(RetryEmailDeliveries::class));
 
-    expect($batch->added)->toHaveCount(1)
-        ->and($batch->added[0])->toBeInstanceOf(SendEmailDelivery::class)
+    Queue::assertPushed(SendEmailDelivery::class, 201);
+    expect($batch->added)->toBeEmpty()
         ->and($email->deliveries()->where('status', EmailDeliveryStatus::Queued)->where('email_send_run_id', $retryRun->id)->count())->toBe(201);
 });
 
-test('a retry whose jobs finish before the request records its batch still closes the campaign', function () {
+test('a retry whose jobs finish during dispatch still closes the campaign', function () {
     Mail::fake();
     $team = Team::factory()->create();
     TeamEmailIntegration::factory()->for($team)->ses()->create();
@@ -2094,7 +2120,7 @@ test('a retry whose jobs finish before the request records its batch still close
     ]);
     $failed = EmailDelivery::factory()->for($email)->create(['status' => EmailDeliveryStatus::Failed]);
 
-    // The sync queue runs the batch, and its finally callback, during dispatch.
+    // The sync queue runs the send jobs while the retry is still dispatching.
     app(RetryEmailDeliveries::class)->handle($email);
 
     expect($failed->fresh()->status)->toBe(EmailDeliveryStatus::Sent)
@@ -2212,18 +2238,18 @@ test('a duplicate loader for a page another loader owns stands aside', function 
         'status' => EmailStatus::Sending,
         'html' => '<p>Hello</p>',
     ]);
-    [$loader, $batch] = (new PrepareEmailSendChunk($email->id))->withFakeBatch('campaign-batch');
-    [$duplicate, $duplicateBatch] = (new PrepareEmailSendChunk($email->id))->withFakeBatch('campaign-batch');
+    Queue::fake();
+    [$loader] = (new PrepareEmailSendChunk($email->id))->withFakeBatch('campaign-batch');
+    [$duplicate] = (new PrepareEmailSendChunk($email->id))->withFakeBatch('campaign-batch');
 
     $loader->handle(app(RenderCampaignContent::class), app(TeamMailer::class));
     $duplicate->handle(app(RenderCampaignContent::class), app(TeamMailer::class));
 
-    expect($batch->added)->toHaveCount(2)
-        ->and($duplicateBatch->added)->toBe([]);
+    Queue::assertPushed(SendEmailDelivery::class, 2);
 
     // The owning loader's own retry still runs its page.
     $loader->handle(app(RenderCampaignContent::class), app(TeamMailer::class));
 
-    expect($batch->added)->toHaveCount(4)
-        ->and($email->deliveries()->count())->toBe(2);
+    Queue::assertPushed(SendEmailDelivery::class, 4);
+    expect($email->deliveries()->count())->toBe(2);
 });

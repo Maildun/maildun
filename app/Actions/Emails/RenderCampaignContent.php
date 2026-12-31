@@ -13,6 +13,21 @@ class RenderCampaignContent
 {
     public const string PATTERN = '/\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/';
 
+    /**
+     * Distinct campaign bodies one worker keeps derived plain text for. A
+     * worker usually sends one or two campaigns at a time.
+     */
+    private const int DERIVED_PLAIN_TEXT_LIMIT = 16;
+
+    /**
+     * Derived plain text keyed by a hash of the HTML it came from. It is a
+     * pure function of that HTML, so it is safe to share across jobs: no
+     * request or recipient state goes in.
+     *
+     * @var array<string, string>
+     */
+    private static array $derivedPlainText = [];
+
     public function __construct(
         private readonly ConvertHtmlToText $htmlToText = new ConvertHtmlToText,
         private readonly ResolveConditionalSections $conditions = new ResolveConditionalSections,
@@ -109,10 +124,9 @@ class RenderCampaignContent
      */
     public function plainText(Email $email, array $data): string
     {
-        // Resolve personalized sections before stripping tags, which drops their markers.
         $content = filled($email->plain_text)
             ? (string) $email->plain_text
-            : $this->htmlToText->handle($this->conditions->handle($email->html ?? '', $data));
+            : $this->derivedPlainText($email->html ?? '', $data);
 
         $content = $this->decodeEncodedTags($content);
 
@@ -121,6 +135,38 @@ class RenderCampaignContent
         }
 
         return $this->text($content, $data);
+    }
+
+    /**
+     * The plain-text part for a campaign whose author wrote none, still
+     * holding its merge tags.
+     *
+     * Converting a builder email takes a few milliseconds and gives the same
+     * text for every recipient, so a worker converts each body once. The key
+     * is a hash of the body itself, so an edited campaign never reuses stale
+     * text, and merge tags are filled in afterwards.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function derivedPlainText(string $html, array $data): string
+    {
+        // Personalized sections differ per recipient. They are resolved before
+        // stripping tags, which would drop their markers, and never shared.
+        if (str_contains($html, ResolveConditionalSections::MARKER)) {
+            return $this->htmlToText->handle($this->conditions->handle($html, $data));
+        }
+
+        $key = hash('xxh128', $html);
+
+        if (! array_key_exists($key, self::$derivedPlainText)) {
+            if (count(self::$derivedPlainText) >= self::DERIVED_PLAIN_TEXT_LIMIT) {
+                array_shift(self::$derivedPlainText);
+            }
+
+            self::$derivedPlainText[$key] = $this->htmlToText->handle($html);
+        }
+
+        return self::$derivedPlainText[$key];
     }
 
     /** @param array<string, mixed> $data */

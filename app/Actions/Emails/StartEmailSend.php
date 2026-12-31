@@ -132,6 +132,9 @@ class StartEmailSend
             // Sending now supersedes any schedule the draft had.
             'scheduled_at' => null,
             'schedule_error' => null,
+            // Loading starts now; FinishEmailSendLoading sets it when the
+            // batch's loaders are done.
+            'recipients_loaded_at' => null,
         ]);
         $lockedEmail->sendRuns()->create([
             'kind' => EmailSendRunKind::Initial,
@@ -152,7 +155,7 @@ class StartEmailSend
                 ->onQueue(config('delivery.queues.campaigns'))
                 ->allowFailures()
                 ->before(new RecordCampaignBatch($email->id))
-                ->finally(new FinalizeEmailSend($email->id))
+                ->finally(new FinishEmailSendLoading($email->id))
                 ->dispatch();
 
             $email->update(['batch_id' => $batch->id]);

@@ -7,6 +7,7 @@ use App\Models\Team;
 use App\Models\User;
 use App\Models\WorkspaceRole;
 use App\Services\SesFeedbackVerifier;
+use App\Services\TeamMailer;
 use Aws\Exception\AwsException;
 use Aws\MockHandler;
 use Aws\Result;
@@ -149,7 +150,7 @@ function fakeMailDomains(array $domains = []): void
 }
 
 /**
- * Send ses-v2 mail through the real SesV2Transport, answered by queued AWS
+ * Send workspace SES mail through the real SesV2Transport, answered by queued AWS
  * results instead of the network. The handler is returned so a test can see
  * what was sent.
  */
@@ -157,7 +158,7 @@ function fakeSesApi(Result|AwsException ...$responses): MockHandler
 {
     $handler = new MockHandler($responses);
 
-    Mail::extend('ses-v2', fn (array $config): SesV2Transport => new SesV2Transport(
+    Mail::extend(TeamMailer::SES_TRANSPORT, fn (array $config): SesV2Transport => new SesV2Transport(
         new SesV2Client([
             'region' => 'us-east-1',
             'version' => 'latest',

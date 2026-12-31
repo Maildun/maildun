@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Emails\FinalizeEmailSend;
+use App\Actions\Emails\FinishEmailSendLoading;
 use App\Actions\Emails\RetryEmailDeliveries;
 use App\Actions\Emails\StopEmailSend;
 use App\Enums\EmailDeliveryStatus;
@@ -174,11 +175,9 @@ test('a queued campaign can be stopped before any delivery is claimed, and only 
         ->assertInvalid(['email' => 'This campaign is not sending.']);
 });
 
-test('only the current batch can close a campaign, so a stopped batch finishing mid-retry leaves the retry alone', function (
+test('only the current batch can end loading, so a stopped batch finishing mid-retry leaves the retry loading', function (
     string $finishedBatchId,
-    EmailStatus $campaignStatus,
-    EmailDeliveryStatus $requeuedStatus,
-    EmailDeliveryStatus $inFlightStatus,
+    bool $endsLoading,
 ) {
     $email = Email::factory()->create([
         'status' => EmailStatus::Sending,
@@ -192,12 +191,13 @@ test('only the current batch can close a campaign, so a stopped batch finishing 
     ]);
     [, $finishedBatch] = (new SendEmailDelivery($requeued->id))->withFakeBatch($finishedBatchId);
 
-    (new FinalizeEmailSend($email->id))($finishedBatch);
+    (new FinishEmailSendLoading($email->id))($finishedBatch);
 
-    expect($email->fresh()->status)->toBe($campaignStatus)
-        ->and($requeued->fresh()->status)->toBe($requeuedStatus)
-        ->and($inFlight->fresh()->status)->toBe($inFlightStatus);
+    expect($email->fresh()->recipients_loaded_at !== null)->toBe($endsLoading)
+        ->and($email->fresh()->status)->toBe(EmailStatus::Sending)
+        ->and($requeued->fresh()->status)->toBe(EmailDeliveryStatus::Queued)
+        ->and($inFlight->fresh()->status)->toBe(EmailDeliveryStatus::Sending);
 })->with([
-    'the stopped batch' => ['stopped-batch', EmailStatus::Sending, EmailDeliveryStatus::Queued, EmailDeliveryStatus::Sending],
-    'the retry batch' => ['retry-batch', EmailStatus::Failed, EmailDeliveryStatus::Failed, EmailDeliveryStatus::Failed],
+    'the stopped batch' => ['stopped-batch', false],
+    'the retry batch' => ['retry-batch', true],
 ]);
