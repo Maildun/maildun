@@ -13,7 +13,7 @@ test('app css defines a grainy noise utility with light and dark strengths', fun
     preg_match('/\.dark\s*\{([^}]+)\}/', $css, $dark);
 
     expect($root[1] ?? '')->toContain('--grain-opacity: 0.18');
-    expect($dark[1] ?? '')->toContain('--grain-opacity: 0.28');
+    expect($dark[1] ?? '')->toContain('--grain-opacity: 0.1;');
 });
 
 test('every sidebar surface carries the grain overlay', function () {

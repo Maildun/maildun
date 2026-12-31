@@ -121,7 +121,7 @@ test('campaign sender uses a verified sender select with the audience default', 
         ->not->toContain('<FieldLabel htmlFor="reply_to">');
 });
 
-test('campaign design view fills leftover height and hub dialogs use the default width', function () {
+test('campaign design view fills leftover height and hub dialogs use the default width except settings', function () {
     $source = file_get_contents(dirname(__DIR__, 2).'/resources/js/pages/emails/edit.tsx');
     $row = file_get_contents(dirname(__DIR__, 2).'/resources/js/components/campaign-setup-row.tsx');
     $css = file_get_contents(dirname(__DIR__, 2).'/resources/js/components/email-builder-editor.css');
@@ -141,7 +141,9 @@ test('campaign design view fills leftover height and hub dialogs use the default
         ->toContain('relative flex h-dvh min-h-0 w-full flex-col overflow-hidden bg-background')
         ->toContain('fill')
         ->toContain('<DialogContent>')
-        ->not->toContain('w-2xl')
+        ->toContain('<DialogContent className="max-h-[min(40rem,calc(100vh-4rem))] w-2xl overflow-y-auto">')
+        ->and(substr_count($source, 'w-2xl'))->toBe(1)
+        ->and($source)
         ->not->toContain('max-w-96')
         ->toContain("!subjectDone && 'Add a subject line'")
         ->toContain("!hasBody && 'Design the email'")
