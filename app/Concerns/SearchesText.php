@@ -39,6 +39,11 @@ trait SearchesText
      * Matches people (contacts or subscribers) by email, either name, or the
      * full "first last" name.
      *
+     * On Postgres a trigram index on each table covers exactly these four
+     * expressions (see add_person_search_trigram_indexes). Postgres falls back
+     * to reading every row if one of them is not indexed, so a change here
+     * needs a matching change to those indexes.
+     *
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $query

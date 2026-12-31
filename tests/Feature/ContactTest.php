@@ -642,6 +642,45 @@ test('contacts can be filtered by the language of any of their memberships', fun
             ->where('contacts.data.0.uuid', $english->contact->uuid));
 });
 
+test('the contact list counts each contact\'s audience memberships', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $member = Contact::factory()->for($team)->create(['email' => 'member@example.com']);
+    Contact::factory()->for($team)->create(['email' => 'unlisted@example.com']);
+    Audience::factory()->for($team)->count(2)->create()->each(
+        fn (Audience $audience) => Subscriber::factory()->for($audience)->for($member)->create(['email' => $member->email]),
+    );
+
+    $contacts = $this->actingAs($user)
+        ->get(route('contacts.index', $team))
+        ->assertOk()
+        ->inertiaProps('contacts.data');
+
+    expect(collect($contacts)->pluck('audiences_count', 'email')->sortKeys()->all())->toBe([
+        'member@example.com' => 2,
+        'unlisted@example.com' => 0,
+    ]);
+});
+
+test('a contact filter that matches nothing in the workspace lists no contacts', function (string $filter) {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $audience = Audience::factory()->for($team)->create();
+    $contact = Contact::factory()->for($team)->create();
+    $contact->tags()->attach(Tag::factory()->for($team)->create());
+    Subscriber::factory()->for($audience)->for($contact)->create(['email' => $contact->email]);
+
+    $this->actingAs($user)
+        ->get(route('contacts.index', [$team, $filter => '0198c7f0-0000-7000-8000-000000000000']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where("filters.{$filter}", '0198c7f0-0000-7000-8000-000000000000')
+            ->has('contacts.data', 0));
+})->with([
+    'an unknown tag' => ['tag'],
+    'an unknown audience' => ['audience'],
+]);
+
 test('selected contacts can be unsubscribed from every audience at once', function () {
     Event::fake([SubscriberLifecycleOccurred::class]);
     $user = User::factory()->create();

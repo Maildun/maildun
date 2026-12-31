@@ -102,3 +102,43 @@ test('profile pages load the company list only when the contact dialog asks for 
                 ->reloadOnly('companies', fn (Assert $reload) => $reload->where('companies.0.name', 'Acme')));
     }
 });
+
+test('the contact list loads the company list only when the filter menu or a contact dialog asks for it', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $company = Company::factory()->for($team)->create(['name' => 'Acme']);
+    Company::factory()->for(User::factory()->create()->currentTeam)->create();
+
+    $this->actingAs($user)
+        ->get(route('contacts.index', $team))
+        ->assertInertia(fn (Assert $page) => $page
+            ->missing('companies')
+            ->reloadOnly('companies', fn (Assert $reload) => $reload
+                ->where('companies', [['uuid' => $company->uuid, 'name' => 'Acme']])));
+});
+
+test('the contact list names the company it is filtered by without loading the company list', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $company = Company::factory()->for($team)->create(['name' => 'Acme']);
+
+    $this->actingAs($user)
+        ->get(route('contacts.index', ['current_team' => $team, 'company' => $company->uuid]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('selectedCompany', ['uuid' => $company->uuid, 'name' => 'Acme'])
+            ->missing('companies'));
+});
+
+test('the contact list names no company unless it is filtered by one of the workspace\'s companies', function (string $companyFilter) {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    Company::factory()->for($team)->create();
+
+    $this->actingAs($user)
+        ->get(route('contacts.index', ['current_team' => $team, 'company' => $companyFilter]))
+        ->assertInertia(fn (Assert $page) => $page->where('selectedCompany', null));
+})->with([
+    'no company filter' => [''],
+    'contacts assigned to any company' => ['assigned'],
+    'a company of another workspace' => [fn () => Company::factory()->for(User::factory()->create()->currentTeam)->create()->uuid],
+]);

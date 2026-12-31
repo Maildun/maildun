@@ -20,6 +20,9 @@ use App\Models\Tag;
 use App\Models\Team;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -62,23 +65,23 @@ class AudienceController extends Controller
             default => $query->latest(),
         };
 
+        $audiences = $query->paginate(12)->withQueryString();
+
         return Inertia::render('audiences/index', [
-            'audiences' => $query
-                ->paginate(12)
-                ->withQueryString()
-                ->through(fn (Audience $audience) => [
-                    'uuid' => $audience->uuid,
-                    'name' => $audience->name,
-                    'description' => $audience->description,
-                    'avatar' => $audience->avatar,
-                    'subscribers_count' => $audience->subscribers_count,
-                    'subscribed_count' => $audience->subscribed_count,
-                    'segments_count' => $audience->segments_count,
-                    'forms_count' => $audience->subscribe_forms_count,
-                    'created_at' => $audience->created_at->toISOString(),
-                ]),
+            'audiences' => $audiences->through(fn (Audience $audience) => [
+                'uuid' => $audience->uuid,
+                'name' => $audience->name,
+                'description' => $audience->description,
+                'avatar' => $audience->avatar,
+                'subscribers_count' => $audience->subscribers_count,
+                'subscribed_count' => $audience->subscribed_count,
+                'segments_count' => $audience->segments_count,
+                'forms_count' => $audience->subscribe_forms_count,
+                'created_at' => $audience->created_at->toISOString(),
+            ]),
             'filters' => $filters,
-            'hasAudiences' => $team->audiences()->exists(),
+            // Only a list the filters emptied needs the separate check.
+            'hasAudiences' => fn () => $audiences->total() > 0 || $team->audiences()->exists(),
             'canManage' => Gate::allows('create', [Audience::class, $team]),
         ]);
     }
@@ -106,7 +109,54 @@ class AudienceController extends Controller
 
         $filters = $this->subscriberFilters($request);
 
-        $subscribers = $audience->subscribers()
+        // Every list is a closure, so a partial reload runs only the queries
+        // behind the props it asks for: the 30-second poll and a filter or
+        // page change need the subscribers, not the segment and form counts.
+        return Inertia::render('audiences/show', [
+            'audience' => $this->audiencePayload($audience),
+            'subscribers' => fn () => $this->subscriberPage($currentTeam, $audience, $filters),
+            // Only the contact dialog needs these; it loads them when it opens.
+            'companies' => Inertia::optional(fn () => $currentTeam->companies()->alphabetical()->get(['uuid', 'name'])),
+            'tags' => fn () => $currentTeam->tags()->orderBy('name')->get(['uuid', 'name', 'color'])->map(fn (Tag $tag) => [
+                'uuid' => $tag->uuid,
+                'name' => $tag->name,
+                'color' => $tag->color,
+            ]),
+            'subscriberStats' => fn () => $buildSubscriberStats->handle($audience),
+            'segments' => fn () => $this->segmentSummaries($currentTeam, $audience),
+            'forms' => fn () => $audience->subscribeForms()->withCount('subscribers')->latest()->get()->map(fn (SubscribeForm $form) => [
+                'uuid' => $form->uuid,
+                'name' => $form->name,
+                'headline' => $form->headline,
+                'published' => $form->isPublished(),
+                'subscribers_count' => $form->subscribers_count,
+                'public_url' => route('public.subscribe_forms.show', $form),
+            ]),
+            'segmentRuleOptions' => fn () => $buildSegmentRuleOptions->handle($audience),
+            'languages' => SubscriberLanguage::options(),
+            'subscriberLanguages' => fn () => $audience->languageOptions(),
+            'filters' => $filters,
+            'canManage' => Gate::allows('update', $audience),
+            'canManageContacts' => Gate::allows('create', [Contact::class, $currentTeam]),
+        ]);
+    }
+
+    /**
+     * One page of the audience's members for the current filters.
+     *
+     * @param  array{search: string, status: string, source: string, language: string, tag: string}  $filters
+     * @return LengthAwarePaginator<int, array{uuid: string, avatar: string, email: string, first_name: string|null, last_name: string|null, status: string, source: string, language: string|null, language_name: string|null, source_form: array{uuid: string, name: string}|null, tags: list<array{uuid: string, name: string, color: string|null}>, subscribed_at: string|null, pending_confirmation: bool}>
+     */
+    private function subscriberPage(Team $team, Audience $audience, array $filters): LengthAwarePaginator
+    {
+        // The tag's key, so the filter reads contact_tag alone instead of
+        // joining contacts and tags for every member. An unknown tag stays
+        // null and matches nobody.
+        $tagId = $filters['tag'] !== 'all'
+            ? $team->tags()->where('uuid', $filters['tag'])->value('id')
+            : null;
+
+        return $audience->subscribers()
             ->with(['subscribeForm:id,uuid,name,deleted_at', 'tags:id,uuid,name,color'])
             ->when($filters['search'] !== '', function ($query) use ($filters): void {
                 $this->wherePersonContains($query, $filters['search']);
@@ -114,9 +164,9 @@ class AudienceController extends Controller
             ->when($filters['status'] !== 'all', fn ($query) => $query->withMembershipStatus($filters['status']))
             ->when($filters['source'] !== 'all', fn ($query) => $query->where('source', $filters['source']))
             ->when($filters['language'] !== 'all', fn ($query) => $query->where('language', $filters['language']))
-            ->when($filters['tag'] !== 'all', fn ($query) => $query->whereHas(
-                'contact.tags',
-                fn ($tagQuery) => $tagQuery->where('tags.uuid', $filters['tag']),
+            ->when($filters['tag'] !== 'all', fn ($query) => $query->whereIn(
+                'subscribers.contact_id',
+                fn ($tagged) => $tagged->select('contact_id')->from('contact_tag')->where('tag_id', $tagId),
             ))
             ->latest()
             ->orderByDesc('subscribers.id')
@@ -144,51 +194,45 @@ class AudienceController extends Controller
                 'subscribed_at' => $subscriber->subscribed_at?->toISOString(),
                 'pending_confirmation' => $subscriber->isPendingConfirmation() || $subscriber->isPendingResubscription(),
             ]);
+    }
 
-        // Sendable matches what a campaign to the segment would reach.
-        $segments = $audience->segments()->withCount([
-            'subscribers',
-            'subscribers as sendable_count' => fn ($query) => $query->sendableFor($currentTeam),
-        ])->latest()->get()->map(fn (Segment $segment) => [
+    /**
+     * The audience's segments with their member and sendable counts. Sendable
+     * matches what a campaign to the segment would reach.
+     *
+     * @return Collection<int, array{uuid: string, name: string, description: string|null, match_type: string, rules: list<array{field: string, operator: string, value: string, attribute?: string}>, subscribers_count: int, sendable_count: int}>
+     */
+    private function segmentSummaries(Team $team, Audience $audience): Collection
+    {
+        $segments = $audience->segments()->latest()->get();
+
+        // Membership rows go when their subscriber does, so members are
+        // counted on the pivot alone, with no join to subscribers.
+        $memberCounts = DB::table('segment_subscriber')
+            ->whereIn('segment_id', $segments->modelKeys())
+            ->groupBy('segment_id')
+            ->selectRaw('segment_id, count(*) as aggregate')
+            ->pluck('aggregate', 'segment_id');
+
+        // One grouped pass over every segment, rather than a join against
+        // subscribers and the suppression lists for each segment in turn.
+        $sendableCounts = Subscriber::query()
+            ->sendableFor($team)
+            ->join('segment_subscriber', 'segment_subscriber.subscriber_id', '=', 'subscribers.id')
+            ->whereIn('segment_subscriber.segment_id', $segments->modelKeys())
+            ->groupBy('segment_subscriber.segment_id')
+            ->toBase()
+            ->selectRaw('segment_subscriber.segment_id, count(*) as aggregate')
+            ->pluck('aggregate', 'segment_id');
+
+        return $segments->toBase()->map(fn (Segment $segment): array => [
             'uuid' => $segment->uuid,
             'name' => $segment->name,
             'description' => $segment->description,
             'match_type' => $segment->match_type->value,
             'rules' => $segment->rules,
-            'subscribers_count' => $segment->subscribers_count,
-            'sendable_count' => $segment->sendable_count,
-        ]);
-
-        $forms = $audience->subscribeForms()->withCount('subscribers')->latest()->get()->map(fn (SubscribeForm $form) => [
-            'uuid' => $form->uuid,
-            'name' => $form->name,
-            'headline' => $form->headline,
-            'published' => $form->isPublished(),
-            'subscribers_count' => $form->subscribers_count,
-            'public_url' => route('public.subscribe_forms.show', $form),
-        ]);
-
-        $tags = $currentTeam->tags()->orderBy('name')->get()->map(fn (Tag $tag) => [
-            'uuid' => $tag->uuid,
-            'name' => $tag->name,
-            'color' => $tag->color,
-        ]);
-
-        return Inertia::render('audiences/show', [
-            'audience' => $this->audiencePayload($audience),
-            'subscribers' => $subscribers,
-            // Only the contact dialog needs these; it loads them when it opens.
-            'companies' => Inertia::optional(fn () => $currentTeam->companies()->alphabetical()->get(['uuid', 'name'])),
-            'tags' => $tags,
-            'subscriberStats' => $buildSubscriberStats->handle($audience),
-            'segments' => $segments,
-            'forms' => $forms,
-            'segmentRuleOptions' => $buildSegmentRuleOptions->handle($audience),
-            'languages' => SubscriberLanguage::options(),
-            'subscriberLanguages' => $audience->languageOptions(),
-            'filters' => $filters,
-            'canManage' => Gate::allows('update', $audience),
-            'canManageContacts' => Gate::allows('create', [Contact::class, $currentTeam]),
+            'subscribers_count' => (int) ($memberCounts[$segment->id] ?? 0),
+            'sendable_count' => (int) ($sendableCounts[$segment->id] ?? 0),
         ]);
     }
 

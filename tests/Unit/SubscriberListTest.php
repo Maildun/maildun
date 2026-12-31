@@ -37,7 +37,7 @@ test('subscriber list supports selecting every row', function () {
         ->toContain('onDelete={setSegmentToDelete}')
         ->toContain('setLifecycleOpen(false)')
         ->toContain('setConsentConfirmed(false)')
-        ->toContain('footer={<Paginator paginator={pagination} showSummary />}');
+        ->toMatch('/footer=\{\s*<Paginator\s+paginator=\{pagination\}\s+showSummary\s+only=\{SUBSCRIBER_LIST_PROPS\}\s*\/>\s*\}/');
 });
 
 test('bulk deleting subscribers asks for confirmation first', function () {

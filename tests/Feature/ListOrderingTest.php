@@ -78,8 +78,9 @@ test('company options are sorted ignoring capitalisation', function () {
     $this->actingAs($user)
         ->get(route('contacts.index', $team))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('companies.0.name', 'apple Labs')
-            ->where('companies.1.name', 'Banana Corp'));
+            ->reloadOnly('companies', fn (Assert $reload) => $reload
+                ->where('companies.0.name', 'apple Labs')
+                ->where('companies.1.name', 'Banana Corp')));
 
     $this->actingAs($user)
         ->get(route('audiences.show', [$team, $audience]))

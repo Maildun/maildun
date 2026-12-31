@@ -143,6 +143,12 @@ import type { CompanyOption } from '@/types/contacts';
 
 const MAX_VISIBLE_TAGS = 3;
 
+/**
+ * What a subscriber search, filter or page change can alter. Those visits ask
+ * for these props alone, so the server skips the stats, segments and forms.
+ */
+const SUBSCRIBER_LIST_PROPS = ['subscribers', 'filters'];
+
 type Props = {
     audience: Audience;
     subscribers: Paginated<Subscriber>;
@@ -234,6 +240,7 @@ export default function AudienceShow(props: Props) {
             tag: 'all',
         },
         searchField: 'search',
+        only: SUBSCRIBER_LIST_PROPS,
     });
 
     // Subscribers also arrive from public forms, the API and queued imports,
@@ -572,7 +579,10 @@ export default function AudienceShow(props: Props) {
                             />
                         )}
                         {subscribers.data.length === 0 && (
-                            <Paginator paginator={subscribers} />
+                            <Paginator
+                                paginator={subscribers}
+                                only={SUBSCRIBER_LIST_PROPS}
+                            />
                         )}
                         {canManage && (
                             <SelectionActionBar
@@ -951,7 +961,13 @@ function SubscriberTable({
     return (
         <Table
             className="table-fixed"
-            footer={<Paginator paginator={pagination} showSummary />}
+            footer={
+                <Paginator
+                    paginator={pagination}
+                    showSummary
+                    only={SUBSCRIBER_LIST_PROPS}
+                />
+            }
         >
             <TableHeader>
                 <TableRow>

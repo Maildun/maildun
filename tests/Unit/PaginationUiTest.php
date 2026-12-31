@@ -10,7 +10,7 @@ test('paginator uses the shared pagination composition for Inertia links', funct
         ->toContain('PaginationLink')
         ->toContain('PaginationEllipsis')
         ->toContain('PaginationNext')
-        ->toContain('<Link href={link.url} preserveScroll />')
+        ->toContain('<Link href={link.url} preserveScroll only={only} />')
         ->toContain('<Pagination')
         ->toContain("showSummary ? 'mx-0 w-auto min-w-0 justify-end' : className")
         ->not->toContain("from '@/components/ui/button'");

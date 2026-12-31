@@ -84,9 +84,11 @@ export function ContactDialog({
     const companiesLoading = loadedCompanies === undefined;
     const companies = loadedCompanies ?? [];
 
+    // Async, so this cannot cancel a list visit that is still on its way and
+    // no later visit can cancel it and leave the dialog waiting.
     useEffect(() => {
         if (open && companiesLoading) {
-            router.reload({ only: ['companies'] });
+            router.reload({ only: ['companies'], async: true });
         }
     }, [open, companiesLoading]);
 

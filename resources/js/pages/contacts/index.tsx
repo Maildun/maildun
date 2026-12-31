@@ -9,7 +9,7 @@ import {
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActiveFilters } from '@/components/active-filters';
 import { BulkSubscriberTagsDialog } from '@/components/bulk-subscriber-tags-dialog';
 import { ContactDialog } from '@/components/contact-dialog';
@@ -70,6 +70,18 @@ import {
 import { show as showContactExport } from '@/routes/contacts/exports';
 import type { ContactIndexProps, ContactSummary } from '@/types/contacts';
 
+/**
+ * What a search, filter, sort or page change can alter. Those visits ask for
+ * these props alone, so the server skips the company, audience and tag lists.
+ */
+const LIST_PROPS = ['contacts', 'filters', 'selectedCompany'];
+
+/** The company filter choices that are not a single company. */
+const COMPANY_FILTER_OPTIONS = [
+    { value: 'assigned', label: 'Assigned to a company' },
+    { value: 'unassigned', label: 'No company' },
+];
+
 const SORT_LABELS = {
     newest: 'Newest',
     oldest: 'Oldest',
@@ -79,6 +91,7 @@ const SORT_LABELS = {
 export default function ContactsIndex({
     contacts,
     companies,
+    selectedCompany,
     audiences,
     addableAudiences,
     canAddToAudiences,
@@ -88,6 +101,7 @@ export default function ContactsIndex({
     canManage,
 }: ContactIndexProps) {
     const { currentTeam } = usePage().props;
+    const companiesRequested = useRef(false);
     const [createOpen, setCreateOpen] = useState(false);
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -115,6 +129,7 @@ export default function ContactsIndex({
                 language: '',
             },
             searchField: 'search',
+            only: LIST_PROPS,
         });
 
     if (!currentTeam) {
@@ -158,10 +173,32 @@ export default function ContactsIndex({
         setSelected(next);
     };
 
+    /**
+     * Fetches the company list the first time the filter menu opens. The
+     * request is async so it cannot cancel a search or filter visit that is
+     * still on its way, and that visit cannot cancel it.
+     */
+    const loadCompanies = (): void => {
+        if (companies !== undefined || companiesRequested.current) {
+            return;
+        }
+
+        companiesRequested.current = true;
+        router.reload({
+            only: ['companies'],
+            async: true,
+            onFinish: () => {
+                companiesRequested.current = false;
+            },
+        });
+    };
+
+    // Until the list arrives, the menu still offers the company in use.
+    const listedCompanies =
+        companies ?? (selectedCompany ? [selectedCompany] : []);
     const companyOptions = [
-        { value: 'assigned', label: 'Assigned to a company' },
-        { value: 'unassigned', label: 'No company' },
-        ...companies.map((company) => ({
+        ...COMPANY_FILTER_OPTIONS,
+        ...listedCompanies.map((company) => ({
             value: company.uuid,
             label: company.name,
         })),
@@ -209,6 +246,11 @@ export default function ContactsIndex({
 
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                     <FilterMenu
+                        onOpenChange={(open) => {
+                            if (open) {
+                                loadCompanies();
+                            }
+                        }}
                         fields={[
                             {
                                 key: 'company',
@@ -217,6 +259,7 @@ export default function ContactsIndex({
                                 value: filters.company,
                                 allLabel: 'All companies',
                                 options: companyOptions,
+                                loading: companies === undefined,
                                 onValueChange: (company) => visit({ company }),
                             },
                             {
@@ -323,11 +366,13 @@ export default function ContactsIndex({
                                       key: 'company',
                                       field: 'Company',
                                       value:
-                                          companyOptions.find(
+                                          COMPANY_FILTER_OPTIONS.find(
                                               (option) =>
                                                   option.value ===
                                                   filters.company,
-                                          )?.label ?? filters.company,
+                                          )?.label ??
+                                          selectedCompany?.name ??
+                                          filters.company,
                                       onClear: () => clear({ company: '' }),
                                   },
                               ]
@@ -402,7 +447,11 @@ export default function ContactsIndex({
                         <Table
                             className="table-fixed"
                             footer={
-                                <Paginator paginator={contacts} showSummary />
+                                <Paginator
+                                    paginator={contacts}
+                                    showSummary
+                                    only={LIST_PROPS}
+                                />
                             }
                         >
                             <TableHeader>

@@ -747,6 +747,21 @@ test('a company audience filter that is not an audience id is ignored', function
             ->where('company.contacts.data.0.uuid', $contact->uuid));
 });
 
+test('a company audience filter that matches no workspace audience lists no contacts', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $company = Company::factory()->for($team)->create();
+    $contact = Contact::factory()->for($team)->for($company)->create();
+    Subscriber::factory()->for(Audience::factory()->for($team))->for($contact)->create(['email' => $contact->email]);
+
+    $this->actingAs($user)
+        ->get(route('companies.show', ['current_team' => $team, 'company' => $company, 'audience' => '0198c7f0-0000-7000-8000-000000000000']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filters.audience', '0198c7f0-0000-7000-8000-000000000000')
+            ->has('company.contacts.data', 0));
+});
+
 test('a list-shaped company name is a validation error', function () {
     $user = User::factory()->create();
 

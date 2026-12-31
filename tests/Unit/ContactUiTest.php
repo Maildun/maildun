@@ -27,6 +27,27 @@ test('contact and audience pages share the unified add contact dialog', function
         ->toContain('<SubscriberDialog');
 });
 
+test('the contact list fetches its company options once the filter menu or a contact dialog opens', function () {
+    $root = dirname(__DIR__, 2).'/resources/js';
+    $page = file_get_contents($root.'/pages/contacts/index.tsx');
+    $menu = file_get_contents($root.'/components/filter-menu.tsx');
+    $dialog = file_get_contents($root.'/components/contact-dialog.tsx');
+
+    expect($page)
+        ->toContain("const LIST_PROPS = ['contacts', 'filters', 'selectedCompany'];")
+        ->toContain("only: ['companies'],")
+        ->toContain('async: true,')
+        ->toContain('loadCompanies();')
+        ->toContain('loading: companies === undefined,')
+        ->toContain('selectedCompany?.name ??')
+        ->and($menu)
+        ->toContain('<DropdownMenu onOpenChange={onOpenChange}>')
+        ->toContain('{field.loading ? (')
+        ->toContain('<Skeleton className="h-3.5 w-36 bg-foreground/10" />')
+        ->and($dialog)
+        ->toContain("router.reload({ only: ['companies'], async: true });");
+});
+
 test('the contact list previews contacts with profile and edit actions', function () {
     $root = dirname(__DIR__, 2).'/resources/js';
     $page = file_get_contents($root.'/pages/contacts/index.tsx');

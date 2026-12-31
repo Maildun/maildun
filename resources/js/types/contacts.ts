@@ -196,7 +196,13 @@ export type ContactIndexFilters = {
 
 export type ContactIndexProps = {
     contacts: Paginated<ContactSummary>;
-    companies: CompanyOption[];
+    /**
+     * An optional prop, undefined until the page asks for it: a workspace can
+     * have thousands of companies and most visits never open the list.
+     */
+    companies?: CompanyOption[];
+    /** The company the list is filtered by, so its chip has a name to show. */
+    selectedCompany: CompanyOption | null;
     audiences: CompanyOption[];
     addableAudiences: CompanyOption[];
     canAddToAudiences: boolean;

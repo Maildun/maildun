@@ -58,6 +58,12 @@ import type {
 } from '@/types/companies';
 import type { CompanyOption } from '@/types/contacts';
 
+/**
+ * What a contact search, filter or page change can alter. Those visits ask
+ * for these props alone, so the server skips the audience and tag lists.
+ */
+const CONTACT_LIST_PROPS = ['company', 'filters'];
+
 type Props = {
     company: Company;
     companies?: CompanyOption[];
@@ -92,6 +98,7 @@ export default function CompanyShow({
         filters,
         empty: { search: '', audience: '' },
         searchField: 'search',
+        only: CONTACT_LIST_PROPS,
     });
 
     if (!currentTeam) {
@@ -248,6 +255,7 @@ export default function CompanyShow({
                                 <Paginator
                                     paginator={company.contacts}
                                     showSummary
+                                    only={CONTACT_LIST_PROPS}
                                 />
                             }
                         >
