@@ -10,15 +10,19 @@ use App\Models\EmailDelivery;
 use App\Models\SubscribeForm;
 use App\Models\Subscriber;
 use App\Models\TeamApiKey;
+use App\Services\SesTransportPool;
 use App\Services\SystemDnsRecordLookup;
 use App\Services\SystemDnsResolver;
 use App\Services\SystemMailDomainLookup;
+use App\Services\TeamMailer;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Markdown;
+use Illuminate\Mail\Transport\SesV2Transport;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -35,6 +39,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(DnsResolver::class, SystemDnsResolver::class);
         $this->app->bind(DnsRecordLookup::class, SystemDnsRecordLookup::class);
         $this->app->bind(MailDomainLookup::class, SystemMailDomainLookup::class);
+
+        // Shared by every send in the worker so its SES clients, and their open
+        // connections, outlive the per-send mailer TeamMailer purges.
+        $this->app->singleton(SesTransportPool::class);
     }
 
     /**
@@ -45,6 +53,19 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
         $this->configurePassport();
         $this->configureRateLimiters();
+        $this->configureMailTransports();
+    }
+
+    /**
+     * Workspace SES sends build their transport from a shared client pool
+     * instead of a new AWS client per email.
+     */
+    protected function configureMailTransports(): void
+    {
+        Mail::extend(
+            TeamMailer::SES_TRANSPORT,
+            fn (array $config): SesV2Transport => $this->app->make(SesTransportPool::class)->transport($config),
+        );
     }
 
     /**

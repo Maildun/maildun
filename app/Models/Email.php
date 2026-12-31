@@ -46,6 +46,7 @@ use Illuminate\Support\Str;
  * @property array<string, mixed>|null $design
  * @property string|null $batch_id
  * @property int $recipient_count
+ * @property Carbon|null $recipients_loaded_at
  * @property Carbon|null $last_tested_at
  * @property TestSendStatus|null $last_test_status
  * @property string|null $last_test_recipient
@@ -87,6 +88,7 @@ use Illuminate\Support\Str;
     'status',
     'batch_id',
     'recipient_count',
+    'recipients_loaded_at',
     'send_started_at',
     'sent_at',
     'scheduled_at',
@@ -262,6 +264,7 @@ class Email extends Model
             'scheduled_at' => 'datetime',
             'last_test_status' => TestSendStatus::class,
             'send_started_at' => 'datetime',
+            'recipients_loaded_at' => 'datetime',
             'sent_at' => 'datetime',
         ];
     }

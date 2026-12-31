@@ -28,9 +28,11 @@ use App\Models\User;
 use App\Services\CampaignAttachmentContents;
 use App\Services\TeamMailer;
 use Aws\Result;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -891,4 +893,44 @@ test('links can only be checked on a draft by someone who can edit it', function
         ->assertConflict();
 
     Http::assertNothingSent();
+});
+
+test('a send without the subscribe tag never looks up the subscribe form', function () {
+    $audience = Audience::factory()->create();
+    SubscribeForm::factory()->for($audience)->published()->create();
+    $email = Email::factory()->for($audience->team)->create([
+        'audience_id' => $audience->id,
+        'html' => '<p>Hello</p>',
+    ]);
+    $delivery = EmailDelivery::factory()->for($email)->create();
+    $subscribeFormQueries = 0;
+    DB::listen(function (QueryExecuted $query) use (&$subscribeFormQueries): void {
+        if (str_contains($query->sql, 'subscribe_forms')) {
+            $subscribeFormQueries++;
+        }
+    });
+
+    $tracked = app(BuildTrackedEmailHtml::class);
+    $tracked->build($delivery);
+    $links = $tracked->linkData($delivery);
+
+    expect($subscribeFormQueries)->toBe(0)
+        ->and($links)->not->toHaveKey('subscribe_url');
+});
+
+test('derived plain text is filled in for each recipient and follows an edited body', function () {
+    $email = Email::factory()->create([
+        'html' => '<p>Hello {{ first_name }}</p>',
+        'plain_text' => null,
+    ]);
+    $renderer = app(RenderCampaignContent::class);
+
+    $forAna = $renderer->plainText($email, ['first_name' => 'Ana']);
+    $forBen = $renderer->plainText($email, ['first_name' => 'Ben']);
+    $email->update(['html' => '<p>Goodbye {{ first_name }}</p>']);
+    $afterEdit = $renderer->plainText($email, ['first_name' => 'Ana']);
+
+    expect($forAna)->toBe('Hello Ana')
+        ->and($forBen)->toBe('Hello Ben')
+        ->and($afterEdit)->toBe('Goodbye Ana');
 });

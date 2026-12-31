@@ -72,7 +72,12 @@ class QueueRemainingRecipients
                 )]);
             }
 
-            $lockedEmail->update(['status' => EmailStatus::Queued]);
+            $lockedEmail->update([
+                'status' => EmailStatus::Queued,
+                // Loading starts now; FinishEmailSendLoading sets it when the
+                // batch's loaders are done.
+                'recipients_loaded_at' => null,
+            ]);
 
             return [
                 'after' => (int) $lockedEmail->deliveries()->max('subscriber_id'),
@@ -89,7 +94,7 @@ class QueueRemainingRecipients
             ->onQueue(config('delivery.queues.campaigns'))
             ->allowFailures()
             ->before(new RecordCampaignBatch($email->id))
-            ->finally(new FinalizeEmailSend($email->id))
+            ->finally(new FinishEmailSendLoading($email->id))
             ->dispatch();
 
         $email->update(['batch_id' => $batch->id]);

@@ -16,13 +16,14 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
 /**
- * Loads one page of a campaign's recipients into its batch.
+ * Loads one page of a campaign's recipients and queues their delivery jobs.
  *
  * A loader that fails for good leaves the campaign sending: the deliveries it
- * already queued still go out, and when the batch finishes ResolveCampaignOutcome
+ * already queued still go out, and when the last one settles ResolveCampaignOutcome
  * reports Failed because fewer deliveries exist than recipients, which offers
  * the rest through QueueRemainingRecipients. Failing the campaign here would
  * strand those queued deliveries, since a delivery is only claimed while its
@@ -50,9 +51,10 @@ class PrepareEmailSendChunk implements ShouldQueue
     }
 
     /**
-     * Snapshot one bounded recipient page and hydrate the campaign batch with
-     * delivery jobs plus the next loader page. This keeps the web request and
-     * every worker invocation at constant memory regardless of audience size.
+     * Snapshot one bounded recipient page, queue its delivery jobs, and add
+     * the next loader page to the campaign batch, which holds loaders only.
+     * This keeps the web request and every worker invocation at constant
+     * memory regardless of audience size.
      */
     public function handle(RenderCampaignContent $renderer, TeamMailer $teamMailer): void
     {
@@ -116,14 +118,16 @@ class PrepareEmailSendChunk implements ShouldQueue
             ->map(fn (int $deliveryId): SendEmailDelivery => new SendEmailDelivery($deliveryId))
             ->all();
 
+        // Send jobs stay out of the batch: every job in it updates one locked
+        // job_batches row when it finishes, which all send workers queued on.
+        // FinalizeEmailSendIfSettled closes the send from the delivery rows.
+        Queue::bulk($deliveryJobs, '', config('delivery.queues.campaigns'));
+
         if ($subscribers->count() === self::CHUNK_SIZE) {
-            $loaderJobs = [new self($email->id, (int) $subscribers->last()->id)];
+            $batch->add([new self($email->id, (int) $subscribers->last()->id)]);
         } else {
-            $loaderJobs = [];
             $email->update(['recipient_count' => $email->deliveries()->count()]);
         }
-
-        $batch->add([...$deliveryJobs, ...$loaderJobs]);
     }
 
     /** @return list<string> */

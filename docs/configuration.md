@@ -100,6 +100,14 @@ Maildun stores first-party open and click events, including technical request me
 
 Geolocation uses local DB-IP Lite `.mmdb` files configured with `MAIL_TRACKING_CITY_DATABASE` and `MAIL_TRACKING_ASN_DATABASE`. Leave them empty to use `storage/app/private/geoip/dbip-city-lite.mmdb` and `dbip-asn-lite.mmdb`. Relative paths are resolved from the project root. These databases are not included in the repository; Set `MAIL_TRACKING_GEOLOCATION_AUTO_UPDATE_ENABLED=true` to let `php artisan emails:update-geolocation-databases` (scheduled daily) download the current DB-IP Lite City and ASN files into those paths. It is off by default because it contacts `download.db-ip.com` and replaces any database already at those paths.
 
+Behind Cloudflare, `MAIL_TRACKING_CLOUDFLARE_LOCATION_ENABLED=true` takes country, region, and city from the headers Cloudflare adds to each request, and uses DB-IP Lite only when they are missing. To turn it on:
+
+1. In the Cloudflare zone, enable the **Add visitor location headers** managed transform under **Rules → Settings → Managed Transforms**. With only **IP Geolocation** on, Cloudflare sends the country alone, and Maildun takes region and city from DB-IP Lite when both agree on the country.
+2. Set `TRUSTED_PROXIES` to whatever connects to the application: [Cloudflare's published ranges](https://www.cloudflare.com/ips/), or your own load balancer when one sits between them. The headers are ignored from any other address. Allow only Cloudflare to reach the server, because anyone who can connect through a trusted address can send these headers themselves.
+3. Set `MAIL_TRACKING_CLOUDFLARE_LOCATION_ENABLED=true`, rebuild the configuration cache, and reload PHP-FPM.
+
+Cloudflare's headers do not name the visitor's network, so keep the DB-IP Lite ASN file for the **Network** tab. Only new opens and clicks are affected; recorded events keep their location. The two sources can name a place differently, so a campaign that was receiving opens during the switch may list one region or city twice.
+
 ## Horizon access and alerts
 
 Outside local development, `/horizon` is limited to the comma-separated accounts in `HORIZON_ALLOWED_EMAILS`. Leave no production dashboard accidentally public.

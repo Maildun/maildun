@@ -8,17 +8,23 @@ import { useClearFiltersOnEscape } from '@/hooks/use-clear-filters-on-escape';
  *
  * `empty` holds the reset value of every field that counts as a filter, so a
  * field left out of it (a sort, a tab that is not a filter) survives a clear.
+ *
+ * `only` names the props a filter change can alter (the list and `filters`),
+ * so the visit is a partial reload and the server skips the rest of the page,
+ * such as option lists and counts. Leave it out to reload every prop.
  */
 export function useListFilters<T extends Record<string, string>>({
     url,
     filters,
     empty,
     searchField = 'q',
+    only,
 }: {
     url: string;
     filters: T;
     empty: Partial<T>;
     searchField?: keyof T & string;
+    only?: string[];
 }) {
     const [searchKey, setSearchKey] = useState(0);
 
@@ -30,6 +36,7 @@ export function useListFilters<T extends Record<string, string>>({
                 preserveState: true,
                 preserveScroll: true,
                 replace: true,
+                ...(only ? { only } : {}),
             },
         );
     };

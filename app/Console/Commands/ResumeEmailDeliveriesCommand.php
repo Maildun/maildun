@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Actions\Emails\FinalizeEmailSend;
+use App\Actions\Emails\FinalizeEmailSendIfSettled;
 use App\Enums\EmailDeliveryStatus;
 use App\Enums\EmailFailureCode;
 use App\Enums\EmailStatus;
@@ -33,12 +34,12 @@ class ResumeEmailDeliveriesCommand extends Command
     public const string LAST_RUN_CACHE_KEY = 'emails:resume:last-run-at';
 
     /**
-     * A campaign leans on a queued batch to move every delivery. The jobs
+     * A campaign leans on queued jobs to move every delivery. The jobs
      * live in Redis, which is not durable, so a flush, an eviction, or a queue
      * reset on deploy strands the campaign at Sending with no jobs left and no
      * failure recorded — and the report refuses to retry it, because retrying
-     * is blocked while a campaign is still active. FinalizeEmailSend only runs
-     * when the batch finishes, so it cannot recover this on its own.
+     * is blocked while a campaign is still active. A send only closes when its
+     * last job settles, so it cannot recover this on its own.
      *
      * A delivery still Queued with no send_attempted_at was never handed to a
      * transport, so re-dispatching it is safe: claim() takes it with a
@@ -122,13 +123,17 @@ class ResumeEmailDeliveriesCommand extends Command
     {
         $failureReason = __('The delivery did not report back before the send stalled.');
 
-        return DB::transaction(function () use ($stalledBefore, $failureReason): int {
+        /** @var list<int> $emailIds */
+        $emailIds = [];
+
+        $failed = DB::transaction(function () use ($stalledBefore, $failureReason, &$emailIds): int {
             $stalled = EmailDelivery::query()
                 ->where('status', EmailDeliveryStatus::Sending)
                 ->whereNotNull('send_attempted_at')
                 ->where('send_attempted_at', '<=', $stalledBefore)
-                ->pluck('id')
-                ->all();
+                ->pluck('email_id', 'id');
+            $emailIds = $stalled->unique()->values()->all();
+            $stalled = $stalled->keys()->all();
 
             if ($stalled === []) {
                 return 0;
@@ -148,6 +153,16 @@ class ResumeEmailDeliveriesCommand extends Command
                     'failure_code' => EmailFailureCode::NoReport,
                 ]);
         }, attempts: 3);
+
+        // closeFinishedCampaigns only looks at active campaigns, and a stopped
+        // one has no job left to close its send run.
+        Email::query()
+            ->whereKey($emailIds)
+            ->where('status', EmailStatus::Stopped)
+            ->pluck('id')
+            ->each(fn (int $emailId): bool => app(FinalizeEmailSendIfSettled::class)->handle($emailId));
+
+        return $failed;
     }
 
     /**
@@ -186,7 +201,8 @@ class ResumeEmailDeliveriesCommand extends Command
                         $batch->cancel();
                     }
 
-                    (new FinalizeEmailSend($email->id))($batch);
+                    // No batch argument: that form only marks loading as ended.
+                    (new FinalizeEmailSend($email->id))();
                     $closed++;
                 }
             });

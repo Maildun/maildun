@@ -305,7 +305,9 @@
     --sidebar-indicator-hover: #4a464c;
     --sidebar-border: #2c2a2f;
     --sidebar-ring: #706c76;
-    --grain-opacity: 0.28;
+    /* The noise is mid-grey, so it lightens dark surfaces. Any stronger and a
+       grainy panel rises past --border and --input, hiding field outlines. */
+    --grain-opacity: 0.1;
 }
 
 @layer base {

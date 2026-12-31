@@ -254,6 +254,11 @@ return [
 
         // Transactional mail is user-facing and latency-sensitive, so it gets
         // its own pool rather than queueing behind a campaign.
+        //
+        // An idle worker checks its queue every "sleep" seconds, and the
+        // default of 3 left a password reset waiting up to 3 s on a quiet
+        // pool. "maxJobs" is high because each restart drops the worker's
+        // reused SES connection; "memory" still recycles a leaking worker.
         'supervisor-transactional' => [
             'connection' => 'redis',
             'queue' => [env('MAIL_TRANSACTIONAL_QUEUE', 'transactional')],
@@ -261,16 +266,21 @@ return [
             'autoScalingStrategy' => 'time',
             'maxProcesses' => 1,
             'maxTime' => 3600,
-            'maxJobs' => 1000,
+            'maxJobs' => 20000,
             'memory' => 128,
             'tries' => 1,
             'timeout' => 60,
+            'sleep' => 0.5,
             'nice' => 0,
         ],
 
         // Campaign sends. Scale this pool to your provider's quota; raising it
         // above what MAIL_RATE_LIMIT_PER_SECOND allows just adds workers that
         // wait for a slot.
+        //
+        // A worker sends about 8 to 15 messages a second, so at 1,000 jobs it
+        // restarted every minute or two, paying for a framework boot and a
+        // new SES connection each time. "memory" still recycles a leaking one.
         'supervisor-campaigns' => [
             'connection' => 'redis',
             'queue' => [env('MAIL_CAMPAIGN_QUEUE', 'campaigns')],
@@ -278,10 +288,11 @@ return [
             'autoScalingStrategy' => 'time',
             'maxProcesses' => 1,
             'maxTime' => 3600,
-            'maxJobs' => 1000,
+            'maxJobs' => 20000,
             'memory' => 128,
             'tries' => 1,
             'timeout' => 60,
+            'sleep' => 1,
             'nice' => 5,
         ],
     ],
@@ -308,9 +319,11 @@ return [
                 'balanceCooldown' => 3,
             ],
 
+            // A campaign arrives as a burst. Adding three workers per step
+            // reaches ten in about nine seconds instead of twenty-seven.
             'supervisor-campaigns' => [
                 'maxProcesses' => (int) env('HORIZON_CAMPAIGN_MAX_PROCESSES', 10),
-                'balanceMaxShift' => 1,
+                'balanceMaxShift' => 3,
                 'balanceCooldown' => 3,
             ],
         ],

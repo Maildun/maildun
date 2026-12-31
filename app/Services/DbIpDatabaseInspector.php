@@ -79,9 +79,25 @@ class DbIpDatabaseInspector
             return null;
         }
 
+        $buildEpoch = $this->integerBuildEpoch($metadata->buildEpoch);
+
+        if ($buildEpoch === null) {
+            return null;
+        }
+
         return [
             'database_type' => $metadata->databaseType,
-            'build_epoch' => $metadata->buildEpoch,
+            'build_epoch' => $buildEpoch,
         ];
+    }
+
+    /**
+     * The reader decodes build_epoch as an int, and as a numeric string only
+     * when the unsigned 64-bit value is larger than PHP_INT_MAX. No real build
+     * date is that large, so such a database has no usable build epoch.
+     */
+    private function integerBuildEpoch(int|string $buildEpoch): ?int
+    {
+        return is_int($buildEpoch) ? $buildEpoch : null;
     }
 }

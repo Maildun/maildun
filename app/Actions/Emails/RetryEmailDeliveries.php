@@ -12,11 +12,11 @@ use App\Models\Email;
 use App\Models\EmailDelivery;
 use App\Models\EmailSendRun;
 use App\Services\TeamMailer;
-use Illuminate\Bus\Batch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 
 class RetryEmailDeliveries
@@ -35,12 +35,14 @@ class RetryEmailDeliveries
      *
      * The request re-arms only the first page, so a retry after an outage
      * holds a bounded lock and queues a bounded batch however many deliveries
-     * failed. A PrepareEmailRetryChunk in the same batch pages through the
-     * rest by delivery id, the way the send loader pages through recipients.
+     * failed. A PrepareEmailRetryChunk batch pages through the rest by
+     * delivery id, the way the send loader pages through recipients. Without
+     * more pages there is no batch: the send closes through
+     * FinalizeEmailSendIfSettled when its last delivery settles.
      *
      * @param  list<int>|null  $deliveryIds
      */
-    public function handle(Email $email, ?array $deliveryIds = null, bool $includeUnconfirmed = false): Batch
+    public function handle(Email $email, ?array $deliveryIds = null, bool $includeUnconfirmed = false): void
     {
         [$sendRun, $firstPage] = DB::transaction(function () use ($email, $deliveryIds, $includeUnconfirmed): array {
             $lockedEmail = Email::query()->with('team')->lockForUpdate()->findOrFail($email->id);
@@ -86,28 +88,35 @@ class RetryEmailDeliveries
                 $this->failNothingToRetry($lockedEmail, $includeUnconfirmed, $deliveryIds);
             }
 
-            $lockedEmail->update(['status' => EmailStatus::Sending]);
+            // The previous batch no longer speaks for this campaign. Loading is
+            // over already unless a loader has more pages to re-arm, in which
+            // case FinishEmailSendLoading ends it.
+            $lockedEmail->update([
+                'status' => EmailStatus::Sending,
+                'batch_id' => null,
+                'recipients_loaded_at' => count($firstPage) === self::PAGE_SIZE ? null : now(),
+            ]);
 
             return [$sendRun, $firstPage];
         });
 
-        $jobs = array_map(fn (int $deliveryId): SendEmailDelivery => new SendEmailDelivery($deliveryId), $firstPage);
-
+        // The loader batch is recorded before the first page can finish, so
+        // emails:resume never sees a settled page with no batch behind it.
         if (count($firstPage) === self::PAGE_SIZE) {
-            $jobs[] = new PrepareEmailRetryChunk($email->id, $sendRun->id, $includeUnconfirmed, $deliveryIds, (int) end($firstPage));
+            Bus::batch([new PrepareEmailRetryChunk($email->id, $sendRun->id, $includeUnconfirmed, $deliveryIds, (int) end($firstPage))])
+                ->name('Campaign retry: '.$email->name)
+                ->onQueue(config('delivery.queues.campaigns'))
+                ->allowFailures()
+                ->before(new RecordCampaignBatch($email->id))
+                ->finally(new FinishEmailSendLoading($email->id))
+                ->dispatch();
         }
 
-        $batch = Bus::batch($jobs)
-            ->name('Campaign retry: '.$email->name)
-            ->onQueue(config('delivery.queues.campaigns'))
-            ->allowFailures()
-            ->before(new RecordCampaignBatch($email->id))
-            ->finally(new FinalizeEmailSend($email->id))
-            ->dispatch();
-
-        $email->update(['batch_id' => $batch->id]);
-
-        return $batch;
+        Queue::bulk(
+            array_map(fn (int $deliveryId): SendEmailDelivery => new SendEmailDelivery($deliveryId), $firstPage),
+            '',
+            config('delivery.queues.campaigns'),
+        );
     }
 
     /**

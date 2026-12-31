@@ -101,7 +101,11 @@ class BuildTrackedEmailHtml
             $html,
         ) ?? $html;
 
-        $subscribeUrl = $this->subscribeFormUrl($email);
+        // Looked up only when the body uses the tag: this runs once per
+        // recipient, and most campaigns never link their subscribe form.
+        $subscribeUrl = preg_match(self::SUBSCRIBE_TAG, $html) === 1
+            ? $this->subscribeFormUrl($email)
+            : null;
 
         if ($subscribeUrl !== null) {
             $html = preg_replace(
@@ -146,7 +150,7 @@ class BuildTrackedEmailHtml
         return array_filter([
             'unsubscribe_url' => URL::signedRoute('public.unsubscribe.show', ['delivery' => $delivery]),
             'web_view_url' => self::webViewUrl($delivery),
-            'subscribe_url' => $this->subscribeFormUrl($delivery->email),
+            'subscribe_url' => $this->mentionsSubscribeForm($delivery->email) ? $this->subscribeFormUrl($delivery->email) : null,
         ], fn (?string $url): bool => $url !== null);
     }
 
@@ -171,6 +175,15 @@ class BuildTrackedEmailHtml
     public static function webViewUrl(EmailDelivery $delivery): string
     {
         return URL::signedRoute('public.web_view.show', ['delivery' => $delivery]);
+    }
+
+    /**
+     * Whether the text part can hold {{ subscribe_url }}, in any encoding the
+     * renderer decodes. The unsubscribe tag ends in the same name.
+     */
+    private function mentionsSubscribeForm(Email $email): bool
+    {
+        return preg_match('/(?<!un)subscribe_url/i', $email->plain_text.' '.$email->html) === 1;
     }
 
     /**

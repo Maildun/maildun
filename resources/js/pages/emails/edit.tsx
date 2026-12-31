@@ -1690,7 +1690,7 @@ export default function EmailEdit({
                 open={openSection === 'settings'}
                 onOpenChange={(open) => changeSection('settings', open)}
             >
-                <DialogContent className="max-h-[min(40rem,calc(100vh-4rem))] overflow-y-auto">
+                <DialogContent className="max-h-[min(40rem,calc(100vh-4rem))] w-2xl overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>Additional settings</DialogTitle>
                         <DialogDescription>
@@ -1707,7 +1707,7 @@ export default function EmailEdit({
                                 </FieldLabel>
                                 <Textarea
                                     id="plain_text"
-                                    className="min-h-32 font-mono text-xs"
+                                    className="field-sizing-fixed h-64 resize-y font-mono text-xs"
                                     disabled={!canManage}
                                     value={form.data.plain_text}
                                     placeholder={

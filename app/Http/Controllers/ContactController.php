@@ -47,32 +47,31 @@ class ContactController extends Controller
     public function index(Request $request, Team $currentTeam): Response|RedirectResponse
     {
         Gate::authorize('viewAny', [Contact::class, $currentTeam]);
-        $filters = $this->indexFilters($request, $currentTeam);
+        $filters = $this->indexFilters($request);
+        $filterIds = $this->filterIds($currentTeam, $filters);
+
+        // A company deleted since the link was made no longer filters the list.
+        if (Str::isUuid($filters['company']) && $filterIds['company'] === null) {
+            $filters['company'] = '';
+        }
 
         $contacts = $currentTeam->contacts()
             ->with(['company:id,uuid,name', 'tags:id,uuid,name,color'])
-            ->withCount('subscribers')
             ->when($filters['search'] !== '', function ($query) use ($filters): void {
                 $this->wherePersonContains($query, $filters['search']);
             })
-            ->when($filters['tag'] !== '', fn ($query) => $query->whereHas(
-                'tags',
-                fn ($tagQuery) => $tagQuery->where('tags.uuid', $filters['tag']),
+            ->when($filters['tag'] !== '', fn ($query) => $query->whereIn(
+                'contacts.id',
+                fn ($tagged) => $tagged->select('contact_id')->from('contact_tag')->where('tag_id', $filterIds['tag']),
             ))
             ->when($filters['company'] === 'assigned', fn ($query) => $query->whereNotNull('company_id'))
             ->when($filters['company'] === 'unassigned', fn ($query) => $query->whereNull('company_id'))
-            ->when(
-                $filters['company'] !== '' && ! in_array($filters['company'], ['assigned', 'unassigned'], true),
-                fn ($query) => $query->whereHas('company', fn ($companyQuery) => $companyQuery->where('uuid', $filters['company'])),
-            )
+            ->when($filterIds['company'] !== null, fn ($query) => $query->where('company_id', $filterIds['company']))
             // Audience and language must hold on the same membership.
             ->when($filters['audience'] !== '' || $filters['language'] !== '', fn ($query) => $query->whereHas(
                 'subscribers',
                 fn ($subscriberQuery) => $subscriberQuery
-                    ->when($filters['audience'] !== '', fn ($membership) => $membership->whereHas(
-                        'audience',
-                        fn ($audienceQuery) => $audienceQuery->where('uuid', $filters['audience']),
-                    ))
+                    ->when($filters['audience'] !== '', fn ($membership) => $membership->where('audience_id', $filterIds['audience']))
                     ->when($filters['language'] !== '', fn ($membership) => $membership->where('language', $filters['language'])),
             ));
 
@@ -88,13 +87,26 @@ class ContactController extends Controller
             return redirect($contacts->url($contacts->lastPage()));
         }
 
+        // Counted for this page's rows only. As a column of the list query the
+        // count would also run for every row the page offset skips.
+        $contacts->getCollection()->loadCount('subscribers');
+
         return Inertia::render('contacts/index', [
             'contacts' => $contacts->through(fn (Contact $contact): array => $this->summary($contact)),
-            'companies' => $currentTeam->companies()->alphabetical()->get(['uuid', 'name']),
-            'audiences' => $currentTeam->audiences()->orderBy('name')->get(['uuid', 'name']),
-            'addableAudiences' => $this->addableAudiences($currentTeam),
+            // A workspace can have thousands of companies, so the page asks for
+            // the list only once the filter menu or a contact dialog needs it,
+            // and it skips the models. Until then the filter chip still has
+            // to name the company the list is filtered by.
+            'companies' => Inertia::optional(fn () => $currentTeam->companies()->alphabetical()->toBase()->get(['uuid', 'name'])),
+            'selectedCompany' => fn () => $filterIds['company'] === null
+                ? null
+                : $currentTeam->companies()->toBase()->where('companies.id', $filterIds['company'])->first(['uuid', 'name']),
+            // The other option lists are closures so a visit that asks only
+            // for the contacts, such as a filter or page change, skips them.
+            'audiences' => fn () => $currentTeam->audiences()->orderBy('name')->get(['uuid', 'name']),
+            'addableAudiences' => fn () => $this->addableAudiences($currentTeam),
             'canAddToAudiences' => Gate::allows('create', [Audience::class, $currentTeam]),
-            'tags' => $currentTeam->tags()->orderBy('name')->get(['uuid', 'name', 'color']),
+            'tags' => fn () => $currentTeam->tags()->orderBy('name')->get(['uuid', 'name', 'color']),
             'languages' => SubscriberLanguage::options(),
             'filters' => $filters,
             'canManage' => Gate::allows('create', [Contact::class, $currentTeam]),
@@ -518,10 +530,9 @@ class ContactController extends Controller
     }
 
     /** @return array{search: string, company: string, audience: string, tag: string, language: string, sort: string} */
-    private function indexFilters(Request $request, Team $team): array
+    private function indexFilters(Request $request): array
     {
         $company = $this->queryFilter($request, 'company');
-        $company = Str::isUuid($company) && ! $team->companies()->where('uuid', $company)->exists() ? '' : $company;
         $audience = $this->queryFilter($request, 'audience');
         $tag = $this->queryFilter($request, 'tag');
         $sort = $this->queryFilter($request, 'sort');
@@ -533,6 +544,30 @@ class ContactController extends Controller
             'tag' => Str::isUuid($tag) ? Str::lower($tag) : '',
             'language' => SubscriberLanguage::tryFrom($this->queryFilter($request, 'language'))->value ?? '',
             'sort' => in_array($sort, ['oldest', 'name'], true) ? $sort : 'newest',
+        ];
+    }
+
+    /**
+     * The primary keys behind the uuid filters, looked up once so the list
+     * query filters on indexed keys instead of joining each table to compare
+     * uuids. A uuid that matches nothing in the workspace stays null, and a
+     * null tag or audience matches no contact.
+     *
+     * @param  array{search: string, company: string, audience: string, tag: string, language: string, sort: string}  $filters
+     * @return array{company: int|null, audience: int|null, tag: int|null}
+     */
+    private function filterIds(Team $team, array $filters): array
+    {
+        return [
+            'company' => Str::isUuid($filters['company'])
+                ? $team->companies()->where('uuid', $filters['company'])->value('id')
+                : null,
+            'audience' => $filters['audience'] !== ''
+                ? $team->audiences()->where('uuid', $filters['audience'])->value('id')
+                : null,
+            'tag' => $filters['tag'] !== ''
+                ? $team->tags()->where('uuid', $filters['tag'])->value('id')
+                : null,
         ];
     }
 

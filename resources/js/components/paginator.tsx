@@ -14,14 +14,20 @@ import type {
     PaginationLink as PaginationLinkData,
 } from '@/types/audiences';
 
+/**
+ * `only` names the props a page change can alter (the list and its filters),
+ * so each link is a partial reload and the server skips the rest of the page.
+ */
 export function Paginator<T>({
     paginator,
     className,
     showSummary = false,
+    only,
 }: {
     paginator: Paginated<T>;
     className?: string;
     showSummary?: boolean;
+    only?: string[];
 }) {
     const previous = paginator.links[0];
     const next = paginator.links.at(-1);
@@ -40,7 +46,7 @@ export function Paginator<T>({
                     }
                 >
                     <PaginationItem>
-                        <PaginationPrevious {...linkProps(previous)} />
+                        <PaginationPrevious {...linkProps(previous, only)} />
                     </PaginationItem>
                     {pages.map((link, index) => (
                         <PaginationItem key={`${link.label}-${index}`}>
@@ -49,7 +55,7 @@ export function Paginator<T>({
                             ) : (
                                 <PaginationLink
                                     isActive={link.active}
-                                    {...linkProps(link)}
+                                    {...linkProps(link, only)}
                                 >
                                     {link.label}
                                 </PaginationLink>
@@ -57,7 +63,7 @@ export function Paginator<T>({
                         </PaginationItem>
                     ))}
                     <PaginationItem>
-                        <PaginationNext {...linkProps(next)} />
+                        <PaginationNext {...linkProps(next, only)} />
                     </PaginationItem>
                 </PaginationContent>
             </Pagination>
@@ -91,9 +97,11 @@ export function Paginator<T>({
     );
 }
 
-function linkProps(link: PaginationLinkData) {
+function linkProps(link: PaginationLinkData, only?: string[]) {
     return {
         disabled: !link.url,
-        render: link.url ? <Link href={link.url} preserveScroll /> : undefined,
+        render: link.url ? (
+            <Link href={link.url} preserveScroll only={only} />
+        ) : undefined,
     };
 }

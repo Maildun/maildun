@@ -72,7 +72,7 @@ export function CampaignInsightsMapFallback({
                     <>
                         <p className="font-medium">No location data</p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                            Human locations appear after engagement.
+                            No human open or click has a location yet.
                         </p>
                     </>
                 )}

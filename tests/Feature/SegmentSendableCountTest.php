@@ -33,3 +33,29 @@ test('segment pages show how many members a campaign would reach', function () {
             ->where('segments.0.subscribers_count', 4)
             ->where('segments.0.sendable_count', 1));
 });
+
+test('an audience lists each segment with its own member and sendable counts', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $audience = Audience::factory()->for($team)->create();
+    $active = Subscriber::factory()->for($audience)->count(2)->create();
+    $unsubscribed = Subscriber::factory()->for($audience)->unsubscribed()->create();
+    Segment::factory()->for($audience)->create(['name' => 'Everyone'])
+        ->subscribers()->sync([...$active->modelKeys(), $unsubscribed->id]);
+    Segment::factory()->for($audience)->create(['name' => 'Lapsed'])
+        ->subscribers()->sync([$unsubscribed->id]);
+    Segment::factory()->for($audience)->create(['name' => 'Empty']);
+
+    $segments = $this->actingAs($user)
+        ->get(route('audiences.show', [$team, $audience]))
+        ->assertOk()
+        ->inertiaProps('segments');
+
+    expect(collect($segments)->mapWithKeys(fn (array $segment): array => [
+        $segment['name'] => [$segment['subscribers_count'], $segment['sendable_count']],
+    ])->sortKeys()->all())->toBe([
+        'Empty' => [0, 0],
+        'Everyone' => [3, 2],
+        'Lapsed' => [1, 0],
+    ]);
+});

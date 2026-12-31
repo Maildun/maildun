@@ -69,6 +69,7 @@ export type CampaignInsightsData = {
         raw_ip_stored: false;
         event_retention_days: number;
     };
+    located_by_cloudflare: boolean;
     attribution: {
         label: string;
         url: string;
@@ -280,6 +281,7 @@ function GeographyCard({ insights }: { insights: CampaignInsightsData }) {
                     <span>Confidently classified human activity</span>
                     <span className="shrink-0">
                         Geo data by{' '}
+                        {insights.located_by_cloudflare && 'Cloudflare and '}
                         <a
                             href={insights.attribution.url}
                             target="_blank"

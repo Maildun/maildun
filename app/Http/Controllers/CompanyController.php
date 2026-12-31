@@ -66,18 +66,26 @@ class CompanyController extends Controller
         Gate::authorize('view', $company);
         $filters = $this->showFilters($request);
 
+        // The audience's key, so the filter reads the memberships alone
+        // instead of joining audiences to compare uuids. An unknown audience
+        // stays null and matches nobody.
+        $audienceId = $filters['audience'] !== ''
+            ? $currentTeam->audiences()->where('uuid', $filters['audience'])->value('id')
+            : null;
+
         $contacts = $company->contacts()
             ->with([
                 'tags:id,uuid,name,color',
+                // The table names each audience, so only the membership keys load.
+                'subscribers:id,contact_id,audience_id',
                 'subscribers.audience:id,uuid,name',
             ])
-            ->withCount('subscribers')
             ->when($filters['search'] !== '', function ($query) use ($filters): void {
                 $this->wherePersonContains($query, $filters['search']);
             })
             ->when($filters['audience'] !== '', fn ($query) => $query->whereHas(
-                'subscribers.audience',
-                fn ($audienceQuery) => $audienceQuery->where('uuid', $filters['audience']),
+                'subscribers',
+                fn ($membership) => $membership->where('audience_id', $audienceId),
             ))
             ->orderByName()
             ->paginate(20)
@@ -108,7 +116,7 @@ class CompanyController extends Controller
                             'name' => $tag->name,
                             'color' => $tag->color,
                         ])->all()),
-                        'audiences_count' => $contact->subscribers_count,
+                        'audiences_count' => $contact->subscribers->count(),
                         'audiences' => $contact->subscribers
                             ->map(fn (Subscriber $subscriber): array => [
                                 'uuid' => $subscriber->audience->uuid,
@@ -121,8 +129,10 @@ class CompanyController extends Controller
             ],
             // Only the contact dialog needs these; it loads them when it opens.
             'companies' => Inertia::optional(fn () => $currentTeam->companies()->alphabetical()->get(['uuid', 'name'])),
-            'audiences' => $currentTeam->audiences()->orderBy('name')->get(['uuid', 'name']),
-            'tags' => $currentTeam->tags()->orderBy('name')->get(['uuid', 'name', 'color']),
+            // Closures, so a visit that asks only for the company's contacts,
+            // such as a filter or page change, does not load the option lists.
+            'audiences' => fn () => $currentTeam->audiences()->orderBy('name')->get(['uuid', 'name']),
+            'tags' => fn () => $currentTeam->tags()->orderBy('name')->get(['uuid', 'name', 'color']),
             'filters' => $filters,
             'canManage' => Gate::allows('update', $company),
             'canManageContacts' => Gate::allows('create', [Contact::class, $currentTeam]),

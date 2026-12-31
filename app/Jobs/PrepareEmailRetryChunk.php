@@ -10,11 +10,12 @@ use App\Models\EmailSendRun;
 use Illuminate\Bus\Batchable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
 /**
- * Re-arms the next page of a retry run and adds its delivery jobs, plus the
- * page after it, to the retry's batch. Paging by delivery id keeps every page
+ * Re-arms the next page of a retry run, queues its delivery jobs, and adds the
+ * page after it to the retry's batch, which holds loaders only. Paging by delivery id keeps every page
  * bounded however many deliveries an outage failed, and a page only picks up
  * deliveries that are still retryable, so a repeated page re-arms nothing twice.
  *
@@ -65,18 +66,19 @@ class PrepareEmailRetryChunk implements ShouldQueue
         }
 
         $page = $retry->rearmPage($email, $sendRun, $this->includeUnconfirmed, $this->deliveryIds, $this->afterDeliveryId);
-        $jobs = array_map(fn (int $deliveryId): SendEmailDelivery => new SendEmailDelivery($deliveryId), $page);
+
+        Queue::bulk(
+            array_map(fn (int $deliveryId): SendEmailDelivery => new SendEmailDelivery($deliveryId), $page),
+            '',
+            config('delivery.queues.campaigns'),
+        );
 
         if (count($page) === RetryEmailDeliveries::PAGE_SIZE) {
-            $jobs[] = new self($this->emailId, $this->sendRunId, $this->includeUnconfirmed, $this->deliveryIds, (int) end($page));
+            $batch->add([new self($this->emailId, $this->sendRunId, $this->includeUnconfirmed, $this->deliveryIds, (int) end($page))]);
         } else {
             // The run was sized when the retry was requested; deliveries that
             // stopped being retryable since then were not queued.
             $sendRun->update(['recipient_count' => $sendRun->deliveries()->count()]);
-        }
-
-        if ($jobs !== []) {
-            $batch->add($jobs);
         }
     }
 

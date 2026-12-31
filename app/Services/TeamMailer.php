@@ -21,6 +21,13 @@ class TeamMailer
 {
     public const string MAILER_NAME = 'team-email-integration';
 
+    /**
+     * The runtime transport name for workspace SES sends. It builds on
+     * SesTransportPool, so sends reuse one SES client instead of opening a new
+     * connection for every email.
+     */
+    public const string SES_TRANSPORT = 'team-ses-v2';
+
     public function __construct(private readonly PublicSmtpHostGuard $publicSmtpHostGuard) {}
 
     public function send(
@@ -198,9 +205,16 @@ class TeamMailer
 
         $customSmtpTarget = $this->validatedCustomSmtpTarget($transport);
         $configurationKey = 'mail.mailers.'.self::MAILER_NAME;
+        $configuration = $transport->configuration;
 
+        if (($configuration['transport'] ?? null) === 'ses-v2') {
+            $configuration['transport'] = self::SES_TRANSPORT;
+        }
+
+        // The mailer is still purged on both sides of the send, so no
+        // workspace's configuration outlives it. Only the SES client is reused.
         Mail::purge(self::MAILER_NAME);
-        config()->set($configurationKey, $transport->configuration);
+        config()->set($configurationKey, $configuration);
 
         try {
             $runtimeMailer = Mail::mailer(self::MAILER_NAME);

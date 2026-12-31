@@ -93,6 +93,21 @@ test('the subscriber list can be filtered by contact tag', function () {
             ->where('filters.tag', 'all'));
 });
 
+test('a tag filter that matches no workspace tag lists no subscribers', function () {
+    $user = User::factory()->create();
+    $team = $user->currentTeam;
+    $audience = Audience::factory()->for($team)->create();
+    $subscriber = Subscriber::factory()->for($audience)->create();
+    $subscriber->contact->tags()->attach(Tag::factory()->for($team)->create());
+
+    $this->actingAs($user)
+        ->get(route('audiences.show', [$team, $audience, 'tag' => '0198c7f0-0000-7000-8000-000000000000']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filters.tag', '0198c7f0-0000-7000-8000-000000000000')
+            ->has('subscribers.data', 0));
+});
+
 test('the subscriber list pages twenty rows at a time and keeps the filters in its page links', function () {
     $user = User::factory()->create();
     $team = $user->currentTeam;

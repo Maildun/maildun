@@ -4,12 +4,16 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Local IP Geolocation
+    | IP Geolocation
     |--------------------------------------------------------------------------
     |
     | Maildun reads DB-IP Lite MMDB files locally while capturing an event. The
     | raw address is immediately discarded after deriving geography, ASN, and
     | its keyed hash. Missing databases simply leave enrichment fields empty.
+    |
+    | Behind Cloudflare, its visitor location headers can supply the country,
+    | region, and city instead, with DB-IP Lite as the fallback. They are read
+    | only from trusted proxies, so TRUSTED_PROXIES must cover Cloudflare.
     |
     */
 
@@ -20,6 +24,9 @@ return [
         'asn_database' => env('MAIL_TRACKING_ASN_DATABASE')
             ?: storage_path('app/private/geoip/dbip-asn-lite.mmdb'),
         'source' => 'db-ip-lite',
+        'cloudflare' => [
+            'enabled' => env('MAIL_TRACKING_CLOUDFLARE_LOCATION_ENABLED', false),
+        ],
         'auto_update' => [
             'enabled' => env('MAIL_TRACKING_GEOLOCATION_AUTO_UPDATE_ENABLED', false),
             'download_base_url' => 'https://download.db-ip.com/free',

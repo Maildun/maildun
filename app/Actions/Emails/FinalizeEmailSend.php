@@ -16,20 +16,26 @@ class FinalizeEmailSend
     public function __construct(public int $emailId) {}
 
     /**
-     * The batch argument is what Bus passes to a finally callback. It is
-     * nullable so emails:resume can finalize a campaign whose batch record is
-     * already gone, which is exactly the case that strands a campaign.
+     * Called without a batch, this closes the send now: emails:resume uses it
+     * for a campaign whose batch or jobs are gone, and FinalizeEmailSendIfSettled
+     * once nothing is left in flight.
      *
-     * Only the campaign's current batch may close it. A stopped batch keeps
-     * running out its leftover jobs after a retry has started a new one, and
-     * its finally callback must not fail the retry's queued and in-flight
-     * deliveries.
+     * Called with one, it is the finally callback of a batch dispatched before
+     * send jobs left the campaign batch. Its loader now queues sends outside
+     * that batch, so the batch finishing only means loading ended, and closing
+     * the send now would fail recipients still waiting their turn.
      */
     public function __invoke(?Batch $batch = null): void
     {
+        if ($batch instanceof Batch) {
+            (new FinishEmailSendLoading($this->emailId))($batch);
+
+            return;
+        }
+
         $email = Email::query()->find($this->emailId);
 
-        if ($email === null || ($batch !== null && $batch->id !== $email->batch_id)) {
+        if ($email === null) {
             return;
         }
 

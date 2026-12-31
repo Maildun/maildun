@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Actions\Emails\BuildTrackedEmailHtml;
+use App\Actions\Emails\FinalizeEmailSendIfSettled;
 use App\Actions\Emails\RecordEmailAddressHealth;
 use App\Actions\Emails\RenderCampaignContent;
 use App\Concerns\ThrottlesEmailDelivery;
@@ -20,6 +21,7 @@ use App\Models\Subscriber;
 use App\Services\ResolvedEmailTransport;
 use App\Services\TeamMailer;
 use Illuminate\Bus\Batchable;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Queue\Queueable;
@@ -30,6 +32,10 @@ use Throwable;
 
 class SendEmailDelivery implements ShouldQueue
 {
+    /**
+     * Send jobs are no longer added to the campaign batch. Batchable stays so
+     * jobs queued inside a batch before that change still report to it.
+     */
     use Batchable, Queueable, ThrottlesEmailDelivery;
 
     public int $tries = 3;
@@ -46,14 +52,33 @@ class SendEmailDelivery implements ShouldQueue
 
     /**
      * Execute the job.
+     *
+     * Every outcome that settles the row (sent, unconfirmed, rejected,
+     * cancelled, or a claim another attempt already holds) then asks whether
+     * the campaign is done: send jobs are not counted by a batch, so the last
+     * one closes it. A transport error that returns the row to the queue
+     * throws instead, and asks nothing.
      */
     public function handle(
         BuildTrackedEmailHtml $trackedHtml,
         TeamMailer $teamMailer,
         ?RenderCampaignContent $renderer = null,
     ): void {
-        $renderer ??= new RenderCampaignContent;
+        $emailId = $this->deliver($trackedHtml, $teamMailer, $renderer ?? new RenderCampaignContent);
 
+        app(FinalizeEmailSendIfSettled::class)->handle($emailId);
+    }
+
+    /**
+     * Send the delivery unless it was suppressed or another attempt owns it.
+     *
+     * @return int The campaign the delivery belongs to.
+     */
+    private function deliver(
+        BuildTrackedEmailHtml $trackedHtml,
+        TeamMailer $teamMailer,
+        RenderCampaignContent $renderer,
+    ): int {
         $delivery = EmailDelivery::query()->with([
             'email.team',
             'email.audience',
@@ -74,7 +99,7 @@ class SendEmailDelivery implements ShouldQueue
                     'failure_code' => EmailFailureCode::AddressSuppressed,
                 ]);
 
-            return;
+            return $delivery->email_id;
         }
 
         $html = $trackedHtml->build($delivery);
@@ -110,7 +135,7 @@ class SendEmailDelivery implements ShouldQueue
         }, attempts: 3);
 
         if ($claimedAttempt === null) {
-            return;
+            return $delivery->email_id;
         }
 
         $this->markCampaignSending($delivery);
@@ -126,9 +151,12 @@ class SendEmailDelivery implements ShouldQueue
             );
         } catch (Throwable $exception) {
             // The message may already be with the provider: keep the claim and
-            // do not retry. FinalizeEmailSend or emails:resume closes the row.
+            // do not retry. Late feedback or a deliberate retry can still
+            // change the row, as with any delivery that never reported back.
             if ($exception instanceof EmailTransportException && $exception->outcomeIsUnknown()) {
-                return;
+                $this->closeUnconfirmed($attempt, $delivery);
+
+                return $delivery->email_id;
             }
 
             $this->failAttempt($attempt, $exception);
@@ -138,7 +166,7 @@ class SendEmailDelivery implements ShouldQueue
             if ($exception instanceof EmailTransportException && $exception->permanent) {
                 $this->fail($exception);
 
-                return;
+                return $delivery->email_id;
             }
 
             throw $exception;
@@ -147,34 +175,37 @@ class SendEmailDelivery implements ShouldQueue
         $sentAt = now();
         $providerMessageId = TeamMailer::providerMessageId($sentMessage);
 
+        // One write per row. Feedback can land while the transport is still
+        // returning, so the status only advances from Sending and never
+        // overwrites a Delivered or Bounced outcome that is already stored.
         DB::transaction(function () use ($attempt, $delivery, $providerMessageId, $sentAt): void {
             EmailDeliveryAttempt::query()
                 ->whereKey($attempt->id)
                 ->update([
                     'provider_message_id' => $providerMessageId,
                     'sent_at' => $sentAt,
+                    'status' => $this->sentUnlessSettled(),
                 ]);
-
-            EmailDeliveryAttempt::query()
-                ->whereKey($attempt->id)
-                ->where('status', EmailDeliveryStatus::Sending)
-                ->update(['status' => EmailDeliveryStatus::Sent]);
 
             EmailDelivery::query()
                 ->whereKey($delivery->id)
                 ->update([
                     'provider_message_id' => $providerMessageId,
                     'sent_at' => $sentAt,
+                    'status' => $this->sentUnlessSettled(),
                 ]);
-
-            EmailDelivery::query()
-                ->whereKey($delivery->id)
-                ->where('status', EmailDeliveryStatus::Sending)
-                ->update(['status' => EmailDeliveryStatus::Sent]);
         }, attempts: 3);
+
+        return $delivery->email_id;
     }
 
     public function failed(?Throwable $exception): void
+    {
+        $this->recordFailure($exception);
+        $this->closeSettledCampaign();
+    }
+
+    private function recordFailure(?Throwable $exception): void
     {
         $failureReason = $exception instanceof EmailTransportException
             ? $exception->getMessage()
@@ -243,8 +274,75 @@ class SendEmailDelivery implements ShouldQueue
     {
         return [
             new SkipIfBatchCancelled,
-            Skip::unless(fn (): bool => $this->claimableDelivery()->exists()),
+            Skip::unless(fn (): bool => $this->canStillSend()),
         ];
+    }
+
+    /**
+     * A job that finds nothing to claim is dropped without reaching handle().
+     * It may be the rerun of a job whose worker died after settling the last
+     * delivery, so it still asks whether the campaign is done.
+     */
+    private function canStillSend(): bool
+    {
+        if ($this->claimableDelivery()->exists()) {
+            return true;
+        }
+
+        $this->closeSettledCampaign();
+
+        return false;
+    }
+
+    private function closeSettledCampaign(): void
+    {
+        $emailId = EmailDelivery::query()->whereKey($this->deliveryId)->value('email_id');
+
+        if ($emailId !== null) {
+            app(FinalizeEmailSendIfSettled::class)->handle((int) $emailId);
+        }
+    }
+
+    /**
+     * Fail a handover the provider never confirmed, the way FinalizeEmailSend
+     * fails one that never reported back. send_attempted_at stays set, which
+     * marks the delivery as unconfirmed so a retry asks first.
+     */
+    private function closeUnconfirmed(EmailDeliveryAttempt $attempt, EmailDelivery $delivery): void
+    {
+        $failureReason = __('The email provider did not confirm whether it accepted this email.');
+
+        DB::transaction(function () use ($attempt, $delivery, $failureReason): void {
+            EmailDeliveryAttempt::query()
+                ->whereKey($attempt->id)
+                ->where('status', EmailDeliveryStatus::Sending)
+                ->update([
+                    'status' => EmailDeliveryStatus::Failed,
+                    'failure_reason' => $failureReason,
+                ]);
+
+            EmailDelivery::query()
+                ->whereKey($delivery->id)
+                ->where('status', EmailDeliveryStatus::Sending)
+                ->update([
+                    'status' => EmailDeliveryStatus::Failed,
+                    'failure_reason' => $failureReason,
+                    'failure_code' => EmailFailureCode::NoReport,
+                ]);
+        }, attempts: 3);
+    }
+
+    /**
+     * Moves a row from Sending to Sent and leaves any other status alone.
+     * Both values are enum constants, never input.
+     */
+    private function sentUnlessSettled(): Expression
+    {
+        return DB::raw(sprintf(
+            "CASE WHEN status = '%s' THEN '%s' ELSE status END",
+            EmailDeliveryStatus::Sending->value,
+            EmailDeliveryStatus::Sent->value,
+        ));
     }
 
     /**
