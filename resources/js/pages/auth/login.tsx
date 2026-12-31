@@ -1,4 +1,4 @@
-import { Form, Head, usePage } from '@inertiajs/react';
+import { Form, Head, Link, usePage } from '@inertiajs/react';
 import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
@@ -38,9 +38,6 @@ export default function Login({
     const [showPasswordStep, setShowPasswordStep] = useState(false);
     const emailInputRef = useRef<HTMLInputElement>(null);
     const passwordInputRef = useRef<HTMLInputElement>(null);
-
-    /* A closed instance still lets invited people create their account. */
-    const canRegister = registrationOpen || Boolean(teamInvitation);
 
     useEffect(() => {
         if (showPasswordStep) {
@@ -195,21 +192,42 @@ export default function Login({
                             )}
                         </div>
 
-                        {canRegister && (
-                            <div className="text-center text-sm text-muted-foreground">
-                                Don't have an account?{' '}
-                                <TextLink
-                                    href={register({
-                                        query: {
-                                            invitation: teamInvitation?.code,
-                                        },
-                                    })}
-                                    data-test="register-link"
+                        {/* Invitees often have no account yet, so give sign-up a full button, even on a closed instance. */}
+                        {teamInvitation ? (
+                            <div className="grid gap-3 text-center text-sm text-muted-foreground">
+                                <p>Don't have an account yet?</p>
+                                <Button
+                                    variant="outline"
+                                    className="w-full"
+                                    render={
+                                        <Link
+                                            href={register({
+                                                query: {
+                                                    invitation:
+                                                        teamInvitation.code,
+                                                },
+                                            })}
+                                        />
+                                    }
+                                    data-test="invitation-register-button"
                                     tabIndex={5}
                                 >
-                                    Sign up
-                                </TextLink>
+                                    Create an account
+                                </Button>
                             </div>
+                        ) : (
+                            registrationOpen && (
+                                <div className="text-center text-sm text-muted-foreground">
+                                    Don't have an account?{' '}
+                                    <TextLink
+                                        href={register()}
+                                        data-test="register-link"
+                                        tabIndex={5}
+                                    >
+                                        Sign up
+                                    </TextLink>
+                                </div>
+                            )
                         )}
                     </>
                 )}

@@ -7,6 +7,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\HtmlString;
 
 class TeamInvitation extends Notification implements ShouldQueue
 {
@@ -48,7 +49,15 @@ class TeamInvitation extends Notification implements ShouldQueue
             ->action(
                 __('Log in'),
                 route('login', ['invitation' => $this->invitation->code]),
-            );
+            )
+            // Mail lines render markdown as plain text, so the link is HTML.
+            ->line(new HtmlString(__("Don't have an account yet? :link with this email address.", [
+                'link' => sprintf(
+                    '<a href="%s">%s</a>',
+                    e(route('register', ['invitation' => $this->invitation->code])),
+                    e(__('Create an account')),
+                ),
+            ])));
     }
 
     /**

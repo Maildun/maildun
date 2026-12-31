@@ -66,6 +66,16 @@ test('login form reveals the password step after email validation', function () 
         ->toContain('type="submit"');
 });
 
+test('login form gives invitees a create account button even when sign-up is closed', function () {
+    $root = dirname(__DIR__, 2);
+    $login = file_get_contents($root.'/resources/js/pages/auth/login.tsx');
+
+    expect($login)->toBeString()
+        ->toContain('{teamInvitation ? (')
+        ->toContain('data-test="invitation-register-button"')
+        ->toContain('registrationOpen && (');
+});
+
 test('reset password fields use the shared shadcn input styles', function () {
     $root = dirname(__DIR__, 2);
     $resetPassword = file_get_contents(

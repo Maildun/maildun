@@ -72,6 +72,29 @@ test('invitation email for unknown users uses login route', function () {
     $this->assertStringContainsString('log in', strtolower(implode(' ', $mail->introLines)));
 });
 
+test('invitation email links to registration for people without an account', function () {
+    config()->set('fortify.registration_open', false);
+
+    $owner = User::factory()->create();
+    $team = Team::factory()->create();
+
+    $team->members()->attach($owner, ['role' => TeamRole::Owner->value]);
+
+    $invitation = TeamInvitation::factory()->create([
+        'team_id' => $team->id,
+        'email' => 'unknown@example.com',
+        'invited_by' => $owner->id,
+    ]);
+
+    $mail = (new TeamInvitationNotification($invitation))->toMail((object) []);
+    $registerUrl = route('register', ['invitation' => $invitation->code]);
+
+    expect(implode(' ', $mail->outroLines))->toContain('Create an account', $registerUrl)
+        ->and((string) $mail->render())->toContain('href="'.$registerUrl.'"');
+
+    $this->get($registerUrl)->assertOk();
+});
+
 test('team invitations can be created by admins', function () {
     Notification::fake();
 

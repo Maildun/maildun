@@ -20,3 +20,22 @@
     flex: 1 1 0%;
     min-width: 0;
 }
+
+/* A soft dot grid on the design canvas, over its stage color. */
+.email-builder .meb-canvas-scroll {
+    background-image: radial-gradient(
+        circle,
+        color-mix(in oklab, var(--muted-foreground) 8%, transparent) 0.75px,
+        transparent 1px
+    );
+    background-size: 20px 20px;
+    background-position: center top;
+    background-attachment: local;
+}
+
+/* The email sits straight on the stage: no backdrop frame around it. */
+.email-builder .meb-backdrop {
+    border-radius: 0;
+    background: transparent !important;
+    box-shadow: none;
+}
