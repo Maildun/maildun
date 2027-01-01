@@ -198,8 +198,8 @@ importers:
         specifier: ^0.4.5
         version: 0.4.5(@types/react@19.3.3)
       '@rollup/rollup-linux-x64-gnu':
-        specifier: 4.69.1
-        version: 4.69.1
+        specifier: 5.2.1
+        version: 5.2.1
       '@rollup/rollup-win32-x64-msvc':
         specifier: 4.69.1
         version: 4.69.1
@@ -1001,8 +1001,8 @@ packages:
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
 
-  '@rollup/rollup-linux-x64-gnu@4.69.1':
-    resolution: {integrity: sha512-Kbm4FoPozFvVHKMXzvgorwSMy7wdA2mDY/dk3gsoHNxmNz9cslSmxf1V3KgvT99v62MNOqUYS+3ospRZ2l+hoA==}
+  '@rollup/rollup-linux-x64-gnu@5.2.1':
+    resolution: {integrity: sha512-Ii01pEVTu5X2AJWm0a4X0GGZbpPPfr9qbkTs1ibNoWrLXxZ0lSuuSBQzy3pXsZBjIdIRed/g3pb+g0Akp8aVPg==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
@@ -4309,7 +4309,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
-  '@rollup/rollup-linux-x64-gnu@4.69.1':
+  '@rollup/rollup-linux-x64-gnu@5.2.1':
     optional: true
 
   '@rollup/rollup-win32-x64-msvc@4.69.1':
